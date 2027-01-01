@@ -1,5 +1,26 @@
 import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
+import { healthy, initialize } from "./services.ts";
 
+await initialize();
 const app = new Hono();
+app.use(secureHeaders());
+app.use("/api/*", async (c, next) => {
+  c.header("Cache-Control", "private, no-store");
+  await next();
+});
+app.get("/api/health", async (c) => {
+  try {
+    await healthy();
+    return c.json({ ok: true });
+  } catch (error) {
+    console.error("Service unhealthy", error instanceof Error ? error.name : "unknown");
+    return c.json({ ok: false }, 503);
+  }
+});
+app.all("/api/*", (c) => c.notFound());
+app.use("*", serveStatic({ root: "./public" }));
+app.get("*", serveStatic({ path: "./public/index.html" }));
 serve({ fetch: app.fetch, port: 3000 });
