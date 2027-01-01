@@ -64,6 +64,7 @@ export function useLive() {
     function connected() {
       setOnline(true);
       void client.invalidateQueries({ queryKey: ["conversations"] });
+      void client.invalidateQueries({ queryKey: ["limits"] });
       const { current } = useSelection.getState();
       if (current)
         void sync(current).catch(() => client.invalidateQueries({ queryKey: key(current) }));
@@ -75,6 +76,7 @@ export function useLive() {
     socket
       .on("connect", connected)
       .on("message:created", receive)
+      .on("limits:changed", () => void client.invalidateQueries({ queryKey: ["limits"] }))
       .on("disconnect", (reason) => {
         disconnect();
         if (reason === "io server disconnect")

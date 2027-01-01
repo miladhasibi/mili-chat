@@ -1,6 +1,5 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { limits } from "./config.ts";
 
 const execute = promisify(execFile);
 const format = new Map([
@@ -15,7 +14,7 @@ const format = new Map([
 
 // Chrome recordings may not include a duration. Decode a bounded interval and
 // measure the normalized audio instead of trusting the container's metadata.
-export async function voice(path: string, mime: string) {
+export async function voice(path: string, mime: string, maxSeconds: number) {
   const demux = format.get(mime);
   if (!demux) return null;
   const output = `${path}.m4a`;
@@ -48,7 +47,7 @@ export async function voice(path: string, mime: string) {
         "-b:a",
         "80k",
         "-t",
-        String(limits.voiceSeconds + 1),
+        String(maxSeconds + 1),
         "-movflags",
         "+faststart",
         output,
@@ -61,7 +60,7 @@ export async function voice(path: string, mime: string) {
       { timeout: 5000 },
     );
     const seconds = Number(result.stdout);
-    if (!(seconds > 0 && seconds <= limits.voiceSeconds)) return null;
+    if (!(seconds > 0 && seconds <= maxSeconds)) return null;
     return { path: output, mime: "audio/mp4" };
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "ENOENT") throw error;

@@ -1,6 +1,7 @@
 import { Update } from "./update.tsx";
 import { Inbox } from "./inbox.tsx";
 import { Brand } from "./brand.tsx";
+import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider, useQuery, useMutation } from "@tanstack/react-query";
 import {
@@ -10,12 +11,12 @@ import {
   RouterProvider,
   Outlet,
 } from "@tanstack/react-router";
-import { type Profile, inviteSchema, credentialsSchema } from "@mili/shared";
+import { type AdminSession, type Profile, inviteSchema, credentialsSchema } from "@mili/shared";
 import * as v from "valibot";
 import { client, api } from "./api.ts";
 import "./base.css";
 
-export function Login({ token }: { token?: string }) {
+export function Login({ token, management }: { token?: string; management?: boolean }) {
   const login = useMutation({
     mutationFn: async (form: FormData) => {
       const body = {
@@ -29,8 +30,11 @@ export function Login({ token }: { token?: string }) {
         if (!invitation.success) throw new Error("نام کاربری انگلیسی و رمز عبور را بررسی کنید.");
         await api("invitations/accept", invitation.output);
       }
-      await api("auth/sign-in/email", v.parse(credentialsSchema, body));
-      window.location.replace("/");
+      await api(
+        management ? "admin/auth/sign-in/email" : "auth/sign-in/email",
+        v.parse(credentialsSchema, body),
+      );
+      window.location.replace(management ? "/admin" : "/");
     },
   });
   return (
@@ -43,11 +47,13 @@ export function Login({ token }: { token?: string }) {
         }}
       >
         <Brand />
-        <h1>{token ? "دعوت شده‌اید!" : "خوش برگشتید"}</h1>
+        <h1>{management ? "ورود مدیر" : token ? "دعوت شده‌اید!" : "خوش برگشتید"}</h1>
         <p>
-          {token
-            ? "با ایمیلی که برای آن دعوت شده‌اید، حساب بسازید."
-            : "برای ادامهٔ گفت‌وگو وارد حساب خود شوید."}
+          {management
+            ? "برای مدیریت کاربران و تنظیمات وارد شوید."
+            : token
+              ? "با ایمیلی که برای آن دعوت شده‌اید، حساب بسازید."
+              : "برای ادامهٔ گفت‌وگو وارد حساب خود شوید."}
         </p>
         {token && (
           <label>
@@ -97,7 +103,13 @@ export function Login({ token }: { token?: string }) {
           {login.isPending ? "لطفاً صبر کنید…" : token ? "ساخت حساب" : "ورود"}
         </button>
         <small>
-          {token ? <a href="/">ورود به حساب موجود</a> : "ساخت حساب فقط با لینک دعوت امکان‌پذیر است."}
+          {management ? (
+            "حساب مدیریت از حساب گفت‌وگو جداست."
+          ) : token ? (
+            <a href="/">ورود به حساب موجود</a>
+          ) : (
+            "ساخت حساب فقط با لینک دعوت امکان‌پذیر است."
+          )}
         </small>
       </form>
     </main>
@@ -122,6 +134,30 @@ export function Home() {
   if (!session.data) return <Login />;
   return <Inbox me={session.data} />;
 }
+const Panel = lazy(() => import("./admin.tsx"));
+export function AdminPage() {
+  const session = useQuery({
+    queryKey: ["admin-session"],
+    queryFn: () => api<AdminSession | null>("admin/session"),
+    refetchInterval: 60_000,
+  });
+  const loading = <main className="welcome">در حال اتصال…</main>;
+  if (session.isError || session.fetchStatus === "paused")
+    return (
+      <main className="welcome">
+        <button type="button" onClick={() => void session.refetch()}>
+          ارتباط با پنل برقرار نشد. تلاش دوباره
+        </button>
+      </main>
+    );
+  if (session.isPending) return loading;
+  if (!session.data) return <Login management />;
+  return (
+    <Suspense fallback={loading}>
+      <Panel session={session.data} />
+    </Suspense>
+  );
+}
 const rootRoute = createRootRoute({ component: Outlet });
 const inviteRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -134,6 +170,7 @@ export function Invite() {
 const router = createRouter({
   routeTree: rootRoute.addChildren([
     createRoute({ getParentRoute: () => rootRoute, path: "/", component: Home }),
+    createRoute({ getParentRoute: () => rootRoute, path: "/admin", component: AdminPage }),
     inviteRoute,
   ]),
 });

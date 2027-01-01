@@ -2,7 +2,7 @@ import type { Server as HttpServer } from "node:http";
 import { type Events, type Commands, outgoingSchema } from "@mili/shared";
 import { Server } from "socket.io";
 import * as v from "valibot";
-import { getSession, identity, revoked } from "./auth.ts";
+import { getSession, identity, changes } from "./auth.ts";
 import { save } from "./chat.ts";
 import { config } from "./config.ts";
 
@@ -25,7 +25,9 @@ export function realtime(server: HttpServer) {
       })
       .catch(() => next(new Error("service unavailable")));
   });
-  revoked.on("session", (id: string) => io.in(`session:${id}`).disconnectSockets(true));
+  changes.on("session", (id: string) => io.in(`session:${id}`).disconnectSockets(true));
+  changes.on("user", (id: string) => io.in(id).disconnectSockets(true));
+  changes.on("limits", () => io.emit("limits:changed"));
   io.on("connection", (socket) => {
     const user = socket.data.id;
     const headers = new Headers({ cookie: socket.handshake.headers.cookie ?? "" });

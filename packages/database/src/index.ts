@@ -62,6 +62,17 @@ CREATE INDEX message_search ON messages USING gin(searchable gin_trgm_ops);
 ALTER TABLE messages ADD COLUMN attachment_id uuid UNIQUE REFERENCES attachments(id);
 CREATE INDEX unclaimed_files ON attachments(created_at);
 `,
+  `CREATE TABLE admin_users (LIKE users INCLUDING ALL);
+CREATE TABLE admin_accounts (LIKE accounts INCLUDING ALL);
+ALTER TABLE admin_accounts ADD FOREIGN KEY (user_id) REFERENCES admin_users ON DELETE CASCADE;
+CREATE TABLE admin_sessions (LIKE sessions INCLUDING ALL);
+ALTER TABLE admin_sessions ADD FOREIGN KEY (user_id) REFERENCES admin_users ON DELETE CASCADE;
+CREATE TABLE admin_verifications (LIKE verifications INCLUDING ALL);
+ALTER TABLE users ADD COLUMN banned boolean NOT NULL DEFAULT false;
+CREATE INDEX attachments_owner ON attachments(owner_id);
+CREATE TABLE media_settings (singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), settings jsonb);
+INSERT INTO media_settings DEFAULT VALUES;
+`,
 ];
 
 export async function migrate(db: Database) {
@@ -81,4 +92,4 @@ export async function migrate(db: Database) {
     }
   });
 }
-export * as schema from "./auth-tables.ts";
+export { schema, adminSchema } from "./auth-tables.ts";

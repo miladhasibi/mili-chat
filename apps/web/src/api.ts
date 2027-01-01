@@ -16,10 +16,17 @@ export async function api<T>(path: string, data?: unknown): Promise<T> {
         },
   );
   if (!response.ok) {
-    if (response.status === 401 && !path.startsWith("auth/")) {
+    if (response.status === 401 && path.startsWith("admin/")) {
+      if (!path.startsWith("admin/auth/sign-in")) {
+        client.removeQueries({ queryKey: ["admin"] });
+        client.setQueryData(["admin-session"], null);
+      }
+    } else if (response.status === 401 && !path.startsWith("auth/")) {
       client.removeQueries({ predicate: (q) => q.queryKey[0] !== "session" });
       client.setQueryData(["session"], null);
     }
+    if (path === "admin/invitations" && response.status === 409)
+      throw new Error("این ایمیل از قبل حساب چت دارد.");
     throw new Error(
       response.status === 429 ? "کمی صبر کنید و دوباره تلاش کنید." : "درخواست انجام نشد.",
     );

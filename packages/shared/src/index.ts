@@ -51,6 +51,7 @@ export interface Conversation {
   lastAt: string | null;
 }
 export interface Events {
+  "limits:changed": () => void;
   "message:created": (message: Message) => void;
 }
 export interface Commands {
@@ -66,4 +67,51 @@ export interface Limits {
   video: number;
   voice: number;
   voiceSeconds: number;
+}
+
+const positiveLimit = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(10000));
+const quota = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(1_000_000_000));
+export const mediaSettingsSchema = v.strictObject({
+  imageMB: positiveLimit,
+  videoMB: positiveLimit,
+  voiceSeconds: positiveLimit,
+  userMB: quota,
+  totalMB: quota,
+});
+export type MediaSettings = v.InferOutput<typeof mediaSettingsSchema>;
+export const userActionSchema = v.variant("action", [
+  v.strictObject({ action: v.literal("password"), password: credentialsSchema.entries.password }),
+  v.strictObject({ action: v.literal("ban") }),
+  v.strictObject({ action: v.literal("unban") }),
+  v.strictObject({ action: v.literal("disconnect") }),
+]);
+export type UserAction = v.InferOutput<typeof userActionSchema>;
+export interface ManagedUser extends Profile {
+  email: string;
+  banned: boolean;
+  createdAt: string;
+  bytes: number;
+  sessions: number;
+}
+export interface AdminSession {
+  email: string;
+  mailEnabled: boolean;
+}
+export interface Invitation {
+  email: string;
+  expiresAt: string;
+}
+export interface IssuedInvitation extends Invitation {
+  link: string;
+  delivery: "sent" | "failed" | "manual";
+}
+export interface UserList {
+  users: ManagedUser[];
+  count: number;
+}
+export const adminPageSize = 25;
+export interface StorageOverview {
+  settings: MediaSettings;
+  defaults: MediaSettings;
+  usedBytes: number;
 }

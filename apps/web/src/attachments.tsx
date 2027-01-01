@@ -85,7 +85,10 @@ export function Upload({ room, disabled, send }: Props) {
     const fail = () => {
       request.current = null;
       setProgress(undefined);
-      setError(xhr.status === 415 ? "قالب فایل معتبر نیست." : "ارسال انجام نشد. دوباره تلاش کنید.");
+      if (xhr.status === 409) setError("فضای ذخیره‌سازی کافی نیست. با مدیر تماس بگیرید.");
+      else if (xhr.status === 413) setError("حجم فایل بیشتر از حد مجاز است.");
+      else if (xhr.status === 415) setError("قالب فایل یا مدت ضبط معتبر نیست.");
+      else setError("ارسال انجام نشد. دوباره تلاش کنید.");
     };
     xhr.onerror = fail;
     xhr.onload = () => {

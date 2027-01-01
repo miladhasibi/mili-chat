@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { schema } from "@mili/database";
+import { adminSchema, schema } from "@mili/database";
 import { credentialsSchema, inviteSchema, type Profile } from "@mili/shared";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -11,23 +11,42 @@ import { config } from "./config.ts";
 import { digest } from "./invites.ts";
 import { db } from "./services.ts";
 
-export const revoked = new EventEmitter();
+export const changes = new EventEmitter();
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
-function createAuth(connection: typeof db | Transaction) {
+function createAuth(connection: typeof db | Transaction, management = false) {
   return betterAuth({
-    database: drizzleAdapter(connection, { provider: "pg", schema }),
+    database: drizzleAdapter(connection, {
+      provider: "pg",
+      schema: management ? adminSchema : schema,
+    }),
+    basePath: management ? "/api/admin/auth" : "/api/auth",
+    session: management ? { expiresIn: 8 * 60 * 60, disableSessionRefresh: true } : undefined,
     secret: config.BETTER_AUTH_SECRET,
     baseURL: config.APP_ORIGIN,
     trustedOrigins: [config.APP_ORIGIN],
     emailAndPassword: { enabled: true, autoSignIn: false },
-    advanced: { ipAddress: { ipAddressHeaders: ["x-real-ip"] } },
+    advanced: {
+      ipAddress: { ipAddressHeaders: ["x-real-ip"] },
+      ...(management && {
+        cookiePrefix: "mili-admin",
+        defaultCookieAttributes: { path: "/api/admin", sameSite: "strict" as const },
+      }),
+    },
   });
 }
 const auth = createAuth(db);
+export const adminAuth = createAuth(db, true);
 export interface Env {
   Variables: { user: Profile };
 }
-export const getSession = (headers: Headers) => auth.api.getSession({ headers });
+export async function getSession(headers: Headers) {
+  const session = await auth.api.getSession({ headers });
+  if (!session) return null;
+  const active = await db.execute(
+    sql`SELECT 1 FROM users WHERE id=${session.user.id} AND NOT banned`,
+  );
+  return active.rowCount ? session : null;
+}
 export async function identity(headers: Headers) {
   const active = await getSession(headers);
   return active ? { id: active.user.id, name: active.user.name } : null;
@@ -39,10 +58,15 @@ access.use("*", async (c, next) => {
     return c.json({ error: "origin" }, 403);
   if (
     c.req.method === "POST" &&
-    ["/api/auth/sign-in/email", "/api/invitations/accept"].includes(c.req.path)
+    [
+      "/api/auth/sign-in/email",
+      "/api/invitations/accept",
+      "/api/admin/auth/sign-in/email",
+      "/api/admin/auth/change-password",
+    ].includes(c.req.path)
   ) {
     const now = Date.now();
-    const key = c.req.header("x-real-ip") ?? "local";
+    const key = `${c.req.path}:${c.req.header("x-real-ip") ?? "local"}`;
     for (const [ip, entry] of attempts) if (entry.until <= now) attempts.delete(ip);
     const current = attempts.get(key) ?? { count: 0, until: now + 60_000 };
     attempts.set(key, current);
@@ -58,18 +82,25 @@ access.post("/auth/sign-in/email", async (c) => {
   const headers = new Headers(c.req.raw.headers);
   headers.delete("content-length");
   headers.set("content-type", "application/json");
-  return auth.handler(
-    new Request(c.req.url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(data.output),
-    }),
-  );
+  // Serialize sign-in with password changes, bans and forced logout.
+  return db.transaction(async (tx) => {
+    const user = await tx.execute<{ banned: boolean }>(
+      sql`SELECT banned FROM users WHERE email=${data.output.email} FOR SHARE`,
+    );
+    if (user.rows[0]?.banned) return c.json({ error: "unauthorized" }, 401);
+    return createAuth(tx).handler(
+      new Request(c.req.url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(data.output),
+      }),
+    );
+  });
 });
 access.post("/auth/sign-out", async (c) => {
   const current = await auth.api.getSession({ headers: c.req.raw.headers });
   const result = await auth.handler(c.req.raw);
-  if (current && result.ok) revoked.emit("session", current.session.id);
+  if (current && result.ok) changes.emit("session", current.session.id);
   return result;
 });
 access.post("/invitations/accept", async (c) => {

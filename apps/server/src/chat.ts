@@ -27,7 +27,7 @@ chat.get("/users", async (c) => {
   const q = c.req.query("q")?.trim().toLowerCase();
   if (!q || !/^[0-9_a-z]{1,32}$/u.test(q)) return c.json([]);
   const results = await db.execute<Profile & Record<string, unknown>>(
-    sql`SELECT id,name FROM users WHERE id<>${c.get("user").id} AND strpos(name,${q})>0 ORDER BY name LIMIT 20`,
+    sql`SELECT id,name FROM users WHERE NOT banned AND id<>${c.get("user").id} AND strpos(name,${q})>0 ORDER BY name LIMIT 20`,
   );
   return c.json(results.rows);
 });
@@ -53,7 +53,7 @@ chat.post("/conversations", async (c) => {
   const id = await db.transaction(async (tx) => {
     const pair = JSON.stringify([me, peer].sort());
     const created = await tx.execute<{ id: string }>(sql`INSERT INTO conversations(pair)
- SELECT ${pair} WHERE EXISTS(SELECT 1 FROM users WHERE id=${peer})
+ SELECT ${pair} WHERE EXISTS(SELECT 1 FROM users WHERE NOT banned AND id=${peer})
  ON CONFLICT(pair) DO UPDATE SET pair=excluded.pair RETURNING id`);
     const conversationId = created.rows[0]?.id;
     if (conversationId)

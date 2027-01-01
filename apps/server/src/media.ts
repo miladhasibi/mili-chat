@@ -12,7 +12,8 @@ import { fileTypeFromFile } from "file-type";
 import { Hono } from "hono";
 import * as v from "valibot";
 import type { Env } from "./auth.ts";
-import { bucket, limits } from "./config.ts";
+import { bucket } from "./config.ts";
+import { readSettings, fileLimits, checkQuota, QuotaError } from "./limits.ts";
 import { db, storage } from "./services.ts";
 import { isMember } from "./membership.ts";
 import { parseRange } from "./range.ts";
@@ -22,9 +23,9 @@ const images = new Set(["image/jpeg", "image/webp", "image/png", "image/gif"]);
 const videos = new Set(["video/mp4", "video/webm"]);
 const remove = (id: string) => storage.send(new DeleteObjectCommand({ Bucket: bucket, Key: id }));
 
-async function validate(path: string, kind: string) {
+async function validate(path: string, kind: string, maxSeconds: number) {
   const type = await fileTypeFromFile(path);
-  if (kind === "voice" && type) return voice(path, type.mime);
+  if (kind === "voice" && type) return voice(path, type.mime, maxSeconds);
   const allowed = kind === "image" ? images : videos;
   if (!type || !allowed.has(type.mime) || !(await validVisual(path, type.mime))) return null;
   return { path, mime: type.mime };
@@ -43,16 +44,19 @@ async function persist(path: string, mime: string, room: string, owner: string) 
     }),
   );
   try {
-    await db.execute(
-      sql`INSERT INTO attachments(id,owner_id,conversation_id,mime,bytes) VALUES(${id},${owner},${room},${mime},${bytes})`,
-    );
+    await db.transaction(async (tx) => {
+      await checkQuota(tx, owner, bytes);
+      await tx.execute(
+        sql`INSERT INTO attachments(id,owner_id,conversation_id,mime,bytes) VALUES(${id},${owner},${room},${mime},${bytes})`,
+      );
+    });
   } catch (error) {
     await remove(id);
     throw error;
   }
   return { id, mime };
 }
-media.get("/limits", (c) => c.json(limits));
+media.get("/limits", async (c) => c.json(fileLimits(await readSettings())));
 media.post("/:room", async (c) => {
   const room = c.req.param("room");
   const owner = c.get("user").id;
@@ -61,8 +65,13 @@ media.post("/:room", async (c) => {
   const input = c.req.raw.body;
   if (!input || !v.is(v.picklist(["image", "video", "voice"]), kind))
     return c.json({ error: "invalid" }, 400);
+  const limits = fileLimits(await readSettings());
   const max = limits[kind];
-  if (Number(c.req.header("content-length")) > max) return c.json({ error: "size" }, 413);
+  if (Number(c.req.header("content-length")) > max) {
+    // The request body is still in flight. Do not reuse this HTTP/1 connection.
+    c.header("Connection", "close");
+    return c.json({ error: "size" }, 413);
+  }
   const dir = await mkdtemp(join(tmpdir(), "mili-"));
   try {
     const path = join(dir, "input");
@@ -75,10 +84,11 @@ media.post("/:room", async (c) => {
       },
     });
     await input.pipeThrough(meter).pipeTo(Writable.toWeb(createWriteStream(path)));
-    const checked = await validate(path, kind);
+    const checked = await validate(path, kind, limits.voiceSeconds);
     if (!checked) return c.json({ error: "format" }, 415);
     return c.json(await persist(checked.path, checked.mime, room, owner), 201);
   } catch (error) {
+    if (error instanceof QuotaError) return c.json({ error: "quota" }, 409);
     if (error instanceof RangeError) return c.json({ error: "size" }, 413);
     console.error("Upload failed", error instanceof Error ? error.name : "unknown");
     return c.json({ error: "upload" }, 500);

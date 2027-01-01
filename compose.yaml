@@ -12,6 +12,11 @@ services:
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?Set RUSTFS_SECRET_KEY}
       MAX_IMAGE_MB: ${MAX_IMAGE_MB:-10}
       MAX_VIDEO_MB: ${MAX_VIDEO_MB:-100}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAX_VOICE_SECONDS: ${MAX_VOICE_SECONDS:-300}
     depends_on:
       postgres: { condition: service_healthy }

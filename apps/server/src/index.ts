@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { config } from "./config.ts";
 import { bodyLimit } from "hono/body-limit";
 import { scheduleCleanup } from "./media.ts";
+import { admin } from "./admin.ts";
 import { chat } from "./chat.ts";
 import { realtime } from "./realtime.ts";
 import { Server } from "node:http";
@@ -33,6 +34,7 @@ app.use(
 );
 const smallBody = bodyLimit({ maxSize: 16 * 1024 });
 app.use("/api/auth/*", smallBody);
+app.use("/api/admin/*", smallBody);
 app.use("/api/conversations", smallBody);
 app.use("/api/invitations/*", smallBody);
 
@@ -50,10 +52,13 @@ app.get("/api/health", async (c) => {
   }
 });
 app.route("/api", access);
+app.route("/api/admin", admin);
 app.route("/api", chat);
 app.all("/api/*", (c) => c.notFound());
 if (existsSync("./public/index.html")) {
   app.use("*", serveStatic({ root: "./public" }));
+  app.get("/admin/", (c) => c.redirect("/admin"));
+  app.get("/admin", serveStatic({ path: "./public/index.html" }));
   app.get("/invite/:token", serveStatic({ path: "./public/index.html" }));
 }
 const server = serve({ fetch: app.fetch, port: 3000 });

@@ -28,6 +28,17 @@ const schema = v.object({
   RUSTFS_SECRET_KEY: v.pipe(v.string(), v.minLength(8)),
   PGHOST: v.optional(v.string(), "postgres"),
   STORAGE_ENDPOINT: v.optional(v.pipe(v.string(), v.url()), "http://rustfs:9000"),
+  SMTP_HOST: v.optional(v.string(), ""),
+  SMTP_PORT: v.pipe(
+    v.optional(v.string(), "587"),
+    v.toNumber(),
+    v.integer(),
+    v.minValue(1),
+    v.maxValue(65535),
+  ),
+  SMTP_FROM: v.optional(v.union([v.literal(""), v.pipe(v.string(), v.email())]), ""),
+  SMTP_USER: v.optional(v.string(), ""),
+  SMTP_PASSWORD: v.optional(v.string(), ""),
   MAX_IMAGE_MB: positive("10"),
   MAX_VIDEO_MB: positive("100"),
   MAX_VOICE_SECONDS: positive("300"),
@@ -37,9 +48,3 @@ if (!parsed.success)
   throw new Error(`Invalid environment: ${parsed.issues.map((i) => i.path?.[0]?.key).join(", ")}`);
 export const config = parsed.output;
 export const bucket = "mili-private";
-export const limits = {
-  image: config.MAX_IMAGE_MB * 1024 * 1024,
-  video: config.MAX_VIDEO_MB * 1024 * 1024,
-  voice: Math.max(1048576, config.MAX_VOICE_SECONDS * 65536),
-  voiceSeconds: config.MAX_VOICE_SECONDS,
-};

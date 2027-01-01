@@ -1,0 +1,367 @@
+.management {
+  min-height: 100dvh;
+  font-size: 14px;
+  padding-bottom: max(36px, env(safe-area-inset-bottom));
+}
+.admin-width {
+  width: min(1120px, 94%);
+  margin-inline: auto;
+}
+.admin-top {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.admin-top .admin-width,
+.admin-login,
+.admin-actions,
+.admin-row,
+.admin-identity {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.admin-top .admin-width,
+.admin-row {
+  justify-content: space-between;
+}
+.admin-top .admin-width {
+  padding-block: 16px;
+}
+.admin-top .brand {
+  max-width: 284px;
+}
+.admin-login {
+  color: var(--muted);
+  min-width: 0;
+}
+.admin-login bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.admin-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 30px;
+  margin-top: 40px;
+  align-items: start;
+}
+.management h1,
+.management h2,
+.management h3 {
+  font-weight: 800;
+  font-size: 20px;
+}
+.management h1 {
+  font-size: 24px;
+  padding: 8px 16px 22px;
+}
+.management h3 {
+  font-size: 17px;
+}
+.admin-layout nav,
+.admin-stack,
+.admin-card,
+.admin-content {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.admin-layout nav {
+  gap: 6px;
+}
+.admin-layout nav button,
+.management .primary,
+.management .secondary,
+.management .danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 16px;
+  border-radius: 13px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.admin-layout nav button {
+  color: var(--muted);
+  font-size: 15px;
+  padding-block: 14px;
+}
+.admin-layout nav button:hover {
+  background: var(--surface);
+}
+.admin-layout nav button[aria-current] {
+  color: var(--accent-text);
+  background: var(--tint);
+}
+.management .secondary {
+  justify-content: center;
+  background: var(--field);
+  color: var(--accent-text);
+}
+.management .secondary:hover {
+  background: var(--tint);
+}
+.management .destructive,
+.blocked.admin-status {
+  color: var(--danger);
+  background: light-dark(#fff0f2, #3a2133);
+}
+.management .danger {
+  background: #b42b42;
+  color: white;
+}
+.admin-card,
+.admin-dialog {
+  padding: clamp(18px, 3vw, 32px);
+  background: var(--surface);
+  border-radius: 24px;
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 26px #24155808;
+}
+.admin-card {
+  gap: 22px;
+}
+.admin-dialog {
+  color: inherit;
+  margin: auto;
+  width: min(440px, 94vw);
+  max-height: 90dvh;
+}
+.admin-dialog::backdrop {
+  background: #0b0b2266;
+  backdrop-filter: blur(4px);
+}
+.admin-dialog .admin-row {
+  margin-bottom: 22px;
+}
+.admin-person {
+  flex: 1;
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+.management p:not([role="alert"]),
+.management small,
+.admin-user.headings {
+  color: var(--muted);
+  line-height: 1.9;
+}
+.management small {
+  font-size: 13px;
+}
+.management output {
+  color: var(--accent-text);
+}
+.admin-actions {
+  flex-wrap: wrap;
+}
+.admin-card .search {
+  margin: 0;
+  padding: 12px 16px;
+}
+.admin-stack label {
+  display: grid;
+  gap: 7px;
+  font-weight: 600;
+}
+.admin-stack input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--field);
+  padding: 11px 14px;
+  font-size: 16px;
+  font-weight: 400;
+}
+.admin-stack input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.admin-stack .admin-check {
+  display: flex;
+  align-items: center;
+}
+.admin-check input {
+  width: 18px;
+  height: 18px;
+}
+.admin-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(204px, 100%), 1fr));
+  gap: 18px;
+}
+.management progress,
+.admin-check input {
+  accent-color: var(--accent);
+}
+.management progress {
+  width: 100%;
+}
+.admin-count {
+  border-radius: 10px;
+  color: var(--accent-text);
+  background: var(--tint);
+  font-size: 14px;
+  padding: 2px 9px;
+  vertical-align: middle;
+}
+.admin-user {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px 112px 86px 78px;
+  align-items: center;
+  gap: 10px;
+  padding-block: 16px;
+  border-top: 1px solid var(--line);
+}
+.admin-user:last-child {
+  padding-bottom: 0;
+}
+.admin-user.headings {
+  border-top: 0;
+  font-size: 13px;
+  padding: 0 0 10px;
+}
+.admin-user .secondary {
+  padding: 8px 10px;
+}
+.admin-status {
+  border-radius: 9px;
+  font-size: 13px;
+  padding: 4px 11px;
+  justify-self: start;
+  font-weight: 600;
+  color: light-dark(#146c4c, #82e4bc);
+  background: light-dark(#e4f8ef, #15382f);
+}
+.mobile-only {
+  display: none;
+}
+.admin-invite {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.admin-link {
+  border-radius: 16px;
+  background: var(--tint);
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.admin-link input {
+  font-family: monospace;
+}
+@media (max-width: 1030px) {
+  .admin-layout {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 20px;
+    gap: 18px;
+  }
+  .management h1 {
+    padding: 0 4px 12px;
+    font-size: 22px;
+  }
+  .admin-layout nav {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .admin-layout nav button {
+    justify-content: center;
+    padding: 10px 4px;
+  }
+}
+@media (max-width: 740px) {
+  .admin-layout nav button {
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .admin-login bdi {
+    display: none;
+  }
+  .admin-top .admin-width {
+    padding: 12px 4px;
+  }
+  .management h2 {
+    font-size: 17px;
+  }
+  .admin-row {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .admin-user.headings {
+    display: none;
+  }
+  .admin-user {
+    grid-template-columns: auto 1fr auto;
+    gap: 14px;
+    font-size: 13px;
+  }
+  .admin-user .admin-identity {
+    grid-column: 1/3;
+  }
+  .admin-user .admin-status {
+    justify-self: center;
+  }
+  .mobile-only {
+    display: inline;
+  }
+  .admin-card,
+  .admin-dialog {
+    padding: 16px;
+    border-radius: 18px;
+  }
+  .admin-card {
+    gap: 18px;
+  }
+  .admin-card .primary,
+  .management .secondary {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .admin-fields {
+    gap: 12px;
+  }
+  .admin-layout nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+  }
+}
+@media (max-width: 400px) {
+  .admin-layout nav button {
+    font-size: 11px;
+  }
+  .admin-row .primary svg {
+    display: none;
+  }
+  .admin-count {
+    padding: 1px 5px;
+  }
+  .admin-row .primary {
+    font-size: 13px;
+  }
+  .admin-top .brand {
+    max-width: 235px;
+  }
+}
+
+.admin-card .search input:placeholder-shown {
+  text-align: right;
+}
+.management progress {
+  appearance: none;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--line);
+}
+.management progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.management progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.management progress::-moz-progress-bar {
+  background: var(--accent);
+}
