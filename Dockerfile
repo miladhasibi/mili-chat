@@ -15,8 +15,10 @@ COPY packages/database/package.json packages/database/
 COPY packages/shared/package.json packages/shared/
 RUN pnpm install --offline --prod --frozen-lockfile --ignore-scripts --filter @mili/server...
 WORKDIR /workspace
-COPY . .
-RUN pnpm -r run build
+COPY apps ./apps
+COPY packages ./packages
+COPY tsconfig.json vite.config.ts ./
+RUN --network=none pnpm -r run build
 
 FROM node:24-alpine
 WORKDIR /app

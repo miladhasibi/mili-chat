@@ -1,29 +1,151 @@
-# Vite+ Monorepo Starter
+# میلی چت | Mili Chat
 
-A starter for creating a Vite+ monorepo.
+پیام‌رسان خصوصی دونفره با رابط فارسی، جست‌وجو، پاسخ به پیام، ایموجی‌های محلی، عکس، ویدیو و ویس. برنامه با یک دامنه و یک پورت بالا می‌آید. [نقشهٔ راه](./ROADMAP.md) وضعیت هر مرحله را نشان می‌دهد.
 
-## Development
+## اجرا با Docker Compose
 
-- Check everything is ready:
+روی سرور Linux به Docker با BuildKit و افزونهٔ Compose نیاز دارید. در اولین ساخت، دریافت بسته‌ها و تصاویر به اینترنت نیاز دارد. مرورگر برای نمایش برنامه، فونت‌ها و ایموجی‌ها فقط به دامنهٔ خودتان متصل می‌شود.
+
+اگر هنوز فایل `.env` ندارید، در ریشهٔ مخزن این دستورها را در Bash اجرا کنید. فایل موجود را حفظ کنید، زیرا کلیدهای آن برای راه‌اندازی دوباره و بازیابی داده‌ها لازم است.
 
 ```bash
-vp run ready
+if ! test -e .env; then
+  (umask 077; set -C
+   sed -e "s/^BETTER_AUTH_SECRET=$/BETTER_AUTH_SECRET=$(openssl rand -hex 32)/" \
+       -e "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 32)/" \
+       -e "s/^RUSTFS_SECRET_KEY=$/RUSTFS_SECRET_KEY=$(openssl rand -hex 20)/" \
+       .env.example > .env)
+fi
 ```
 
-- Run the tests:
+در `.env` آدرس `APP_ORIGIN` را مطابق آدرس دقیق مرورگر و بدون اسلش انتهایی تعیین کنید. مقدار پیش‌فرض برای تست روی همان کامپیوتر `http://localhost:3000` است. برای دسترسی از گوشی و نصب روی دامنه از آدرسی مثل `https://chat.example.com` استفاده کنید.
 
 ```bash
-vp run -r test
+docker compose up -d --build --wait
+docker compose ps
+curl -fsS http://127.0.0.1:3000/api/health
 ```
 
-- Build the monorepo:
+پاسخ سالم `{"ok":true}` است. Hono خروجی React و API را روی یک سرور Node.js با Socket.IO ارائه می‌کند. در اجرای عادی فقط پورت `127.0.0.1:3000` روی میزبان منتشر می‌شود. در صورت تغییر `APP_PORT`، آدرس محلی پروکسی و دستور بررسی سلامت را نیز تغییر دهید. سرویس‌ها به یک نمونهٔ برنامه، PostgreSQL و RustFS محدود هستند.
+
+## ساخت اولین حساب و دعوت دیگران
+
+مالک سرور برای هر ایمیل یک لینک می‌سازد و خصوصی به صاحب ایمیل می‌رساند.
 
 ```bash
-vp run -r build
+docker compose exec app node dist/cli.js invite user@example.com
 ```
 
-- Run the development server:
+- لینک ۲۴ ساعت معتبر است و با ثبت‌نام موفق یک‌بار مصرف می‌شود. دعوت مجدد برای همان ایمیل، لینک قبلی را باطل می‌کند.
+- برنامه ایمیل ارسال نمی‌کند. هر کس لینک و ایمیل مربوط به آن را داشته باشد می‌تواند حساب بسازد. از انتشار لینک در لاگ یا کانال عمومی خودداری کنید.
+- نام کاربری ۳ تا ۳۲ کاراکتر است و حروف انگلیسی، عدد و زیرخط می‌پذیرد. رمز عبور باید بین ۸ تا ۱۲۸ کاراکتر باشد.
+- ورود با ایمیل و رمز عبور انجام می‌شود. برای شروع مکالمه نام کاربری طرف مقابل را جست‌وجو کنید.
+
+## اتصال به Nginx در aaPanel
+
+دامنه و گواهی TLS را در aaPanel روی میزبان تنظیم کنید. اگر از قبل `location /` وجود دارد همان بلوک را ویرایش کنید. پیکربندی زیر در بلوک `server` مربوط به دامنه قرار می‌گیرد. پراکسی باید هدر IP دریافتی را با IP معتبر خودش جایگزین کند. اگر Nginx پشت پروکسی دیگری قرار دارد، ابتدا تنظیمات Real IP را به پروکسی‌های مورد اعتماد محدود کنید.
+
+```nginx
+client_max_body_size 105m;
+
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_request_buffering off;
+    proxy_read_timeout 120s;
+    proxy_cache off;
+}
+
+location ^~ /socket.io/ {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 120s;
+}
+
+location ^~ /invite/ {
+    access_log off;
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+قوانین پیش‌فرض کش فایل‌های استاتیک در aaPanel نباید درخواست‌هایی مثل `/sw.js`، `/emoji/` و `/assets/` را از مسیر پروکسی خارج کنند. بعد از بررسی پیکربندی و بارگذاری مجدد Nginx، سلامت API، ارتقای WebSocket و ضبط ویس را روی دامنه آزمایش کنید. راهنمای [Socket.IO برای Nginx](https://socket.io/docs/v4/reverse-proxy/) جزئیات زمان انتظار را توضیح می‌دهد.
+
+## فایل‌ها و حریم خصوصی
+
+| تنظیم               | پیش‌فرض | رفتار                                       |
+| ------------------- | ------ | ------------------------------------------- |
+| `MAX_IMAGE_MB`      | ۱۰     | JPEG، PNG، GIF و WebP                       |
+| `MAX_VIDEO_MB`      | ۱۰۰    | MP4 و WebM با کدک قابل پخش در مرورگر گیرنده |
+| `MAX_VOICE_SECONDS` | ۳۰۰    | ضبط در مرورگر و تبدیل در سرور به AAC در M4A |
+
+واحد حجم MiB است. در صورت افزایش سقف آپلود، `client_max_body_size` را نیز تنظیم کنید. برای هر آپلود فضای موقت روی دیسک کانتینر لازم است. سرور فرمت را بررسی می‌کند و فایل را در باکت خصوصی `mili-private` ذخیره می‌کند. فایل‌های متصل‌نشده به پیام پس از ۲۴ ساعت در پاک‌سازی ساعتی جمع می‌شوند.
+
+تنها اعضای هر مکالمه از طریق برنامه به پیام‌ها و فایل‌های آن دسترسی دارند. داده‌ها برای جست‌وجو در PostgreSQL روی سرور قابل خواندن هستند. این نسخه رمزنگاری سرتاسری ندارد. برای نصب PWA و دسترسی میکروفون روی دامنه به HTTPS نیاز دارید. در حالت آفلاین پوستهٔ برنامه باز می‌شود و پس از اتصال، پیام‌های جدید دریافت می‌شوند. سرویس‌ورکر پاسخ API و فایل‌های خصوصی را کش نمی‌کند.
+
+تصاویر [Twemoji](https://github.com/jdecked/twemoji) با مجوز [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) و فونت وزیرمتن از بسته‌های محلی عرضه می‌شوند. مشخصات آثار در [فایل انتساب](apps/web/public/attribution.txt) آمده است.
+
+## پشتیبان‌گیری و بازیابی
+
+در این نسخه، پایگاه داده و اشیای RustFS روی دو Volume مستقل قرار دارند. برای گرفتن نسخهٔ هماهنگ، برنامه و RustFS را متوقف کنید. این کار وقفهٔ کوتاهی ایجاد می‌کند. مسیر پشتیبان را خارج از مخزن انتخاب کنید.
 
 ```bash
+umask 077
+backup="$HOME/mili-backup-$(date +%Y%m%d-%H%M%S)"
+mkdir "$backup"
+cp .env "$backup/.env"
+docker compose stop app rustfs
+docker compose exec -T postgres pg_dump -Fc -U mili mili > "$backup/database.dump"
+docker compose run --rm -T --no-deps --entrypoint tar rustfs -C /data -czf - . > "$backup/objects.tgz"
+docker compose up -d --wait
+```
+
+از موفقیت هر دو دستور تهیهٔ پشتیبان مطمئن شوید. پشتیبان را به‌صورت محرمانه و رمزگذاری‌شده خارج از سرور نگه دارید. برای بازیابی، در یک پروژهٔ تازه با Volumeهای خالی و همان نسخهٔ RustFS، فایل `.env` پشتیبان را قرار دهید و مسیر `backup` را مشخص کنید. هنگام بازیابی آزمایشی روی همان میزبان، پورت آزاد دیگری انتخاب کنید.
+
+```bash
+docker compose up -d --wait postgres
+docker compose exec -T postgres pg_restore -U mili --exit-on-error --no-owner -d mili < "$backup/database.dump"
+docker compose run --rm -T --no-deps --entrypoint tar rustfs -C /data -xzf - < "$backup/objects.tgz"
+docker compose up -d --build --wait
+```
+
+ورود، تاریخچه و پخش یک فایل را بررسی کنید. پیش از هر به‌روزرسانی پشتیبان بگیرید. پس از دریافت نسخهٔ جدید `docker compose up -d --build --wait` را اجرا کنید. سرور مهاجرت‌های ثبت‌نشده را قبل از شروع پاسخ‌گویی اعمال می‌کند. برای مشاهدهٔ خطاها از `docker compose logs --tail=100 app` استفاده کنید. اجرای `docker compose down -v` داده‌های ماندگار را حذف می‌کند.
+
+## توسعه و تست
+
+پروژه از TypeScript، Vite+ و pnpm استفاده می‌کند. نسخهٔ Node در `.node-version` مشخص است. برای توسعه با بارگذاری مجدد، یک کپی مجزای محیط توسعه با `.env` مستقل بسازید و مقادیر زیر را در آن تنظیم کنید. FFmpeg و FFprobe برای پردازش رسانه روی میزبان توسعه لازم‌اند. تصویر Docker آن‌ها را در خود دارد.
+
+```dotenv
+APP_ORIGIN=http://localhost:5173
+PGHOST=127.0.0.1
+PGPORT=15432
+STORAGE_ENDPOINT=http://127.0.0.1:19000
+```
+
+```bash
+vp install
+docker compose -p mili_dev -f compose.yaml -f compose.dev.yaml up -d --wait postgres rustfs
 vp run dev
 ```
+
+پس از شروع سرور توسعه، برای دعوت محلی از `node --env-file=.env apps/server/src/cli.ts invite user@example.com` استفاده کنید.
+
+```bash
+vp check
+vp test --run
+vp run ready
+pnpm exec playwright install chromium
+node tests/e2e/run.ts
+```
+
+در صورت نصب Chromium محلی، به‌جای دریافت مرورگر می‌توانید `CHROMIUM_PATH=/usr/bin/chromium node tests/e2e/run.ts` را اجرا کنید. تست مرورگر یک پروژهٔ موقت Compose با پورت و کلیدهای مستقل می‌سازد و پس از اجرا داده‌های همان پروژه را پاک می‌کند.

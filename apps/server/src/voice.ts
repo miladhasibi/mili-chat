@@ -68,3 +68,43 @@ export async function voice(path: string, mime: string) {
     return null;
   }
 }
+
+// Use an explicit demuxer so a disguised playlist cannot initiate remote reads.
+const visuals = new Map([
+  ["image/png", "png_pipe"],
+  ["image/webp", "webp_pipe"],
+  ["image/jpeg", "jpeg_pipe"],
+  ["image/gif", "gif"],
+  ["video/mp4", "mov"],
+  ["video/webm", "matroska"],
+]);
+export async function validVisual(path: string, mime: string) {
+  const demux = visuals.get(mime);
+  if (!demux) return false;
+  try {
+    const result = await execute(
+      "ffprobe",
+      [
+        "-v",
+        "error",
+        "-protocol_whitelist",
+        "file",
+        "-f",
+        demux,
+        "-select_streams",
+        "V:0",
+        "-show_entries",
+        "stream=width,height",
+        "-of",
+        "csv=p=0",
+        path,
+      ],
+      { timeout: 10000 },
+    );
+    const [width, height] = result.stdout.trim().split(",").map(Number);
+    return Boolean(width && height && width * height <= 100_000_000);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") throw error;
+    return false;
+  }
+}

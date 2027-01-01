@@ -2,30 +2,34 @@ import type { Server as HttpServer } from "node:http";
 import { type Events, type Commands, outgoingSchema } from "@mili/shared";
 import { Server } from "socket.io";
 import * as v from "valibot";
-import { identity, revoked } from "./auth.ts";
+import { getSession, identity, revoked } from "./auth.ts";
 import { save } from "./chat.ts";
 import { config } from "./config.ts";
 
 export function realtime(server: HttpServer) {
-  const io = new Server<Commands, Events, Record<string, never>, { id: string }>(server, {
-    maxHttpBufferSize: 32_768,
-    serveClient: false,
-    allowRequest: (req, done) => done(null, req.headers.origin === config.APP_ORIGIN),
-  });
+  const io = new Server<Commands, Events, Record<string, never>, { id: string; sessionId: string }>(
+    server,
+    {
+      maxHttpBufferSize: 32_768,
+      serveClient: false,
+      allowRequest: (req, done) => done(null, req.headers.origin === config.APP_ORIGIN),
+    },
+  );
   io.use((socket, next) => {
-    void identity(new Headers({ cookie: socket.handshake.headers.cookie ?? "" }))
+    void getSession(new Headers({ cookie: socket.handshake.headers.cookie ?? "" }))
       .then((active) => {
         if (!active) return next(new Error("unauthorized"));
-        socket.data.id = active.id;
+        socket.data.id = active.user.id;
+        socket.data.sessionId = active.session.id;
         return next();
       })
       .catch(() => next(new Error("service unavailable")));
   });
-  revoked.on("user", (id: string) => io.in(id).disconnectSockets(true));
+  revoked.on("session", (id: string) => io.in(`session:${id}`).disconnectSockets(true));
   io.on("connection", (socket) => {
     const user = socket.data.id;
     const headers = new Headers({ cookie: socket.handshake.headers.cookie ?? "" });
-    void socket.join(user);
+    void socket.join([user, `session:${socket.data.sessionId}`]);
     const valid = async () => (await identity(headers))?.id === user;
     const timer = setInterval(() => {
       void valid()

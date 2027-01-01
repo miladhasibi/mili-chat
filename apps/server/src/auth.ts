@@ -27,8 +27,9 @@ const auth = createAuth(db);
 export interface Env {
   Variables: { user: Profile };
 }
+export const getSession = (headers: Headers) => auth.api.getSession({ headers });
 export async function identity(headers: Headers) {
-  const active = await auth.api.getSession({ headers });
+  const active = await getSession(headers);
   return active ? { id: active.user.id, name: active.user.name } : null;
 }
 const attempts = new Map<string, { count: number; until: number }>();
@@ -36,7 +37,10 @@ export const access = new Hono<Env>();
 access.use("*", async (c, next) => {
   if (c.req.method === "POST" && c.req.header("origin") !== config.APP_ORIGIN)
     return c.json({ error: "origin" }, 403);
-  if (c.req.method === "POST" && c.req.path !== "/api/auth/sign-out") {
+  if (
+    c.req.method === "POST" &&
+    ["/api/auth/sign-in/email", "/api/invitations/accept"].includes(c.req.path)
+  ) {
     const now = Date.now();
     const key = c.req.header("x-real-ip") ?? "local";
     for (const [ip, entry] of attempts) if (entry.until <= now) attempts.delete(ip);
@@ -51,18 +55,21 @@ access.get("/auth/get-session", async (c) => c.json(await identity(c.req.raw.hea
 access.post("/auth/sign-in/email", async (c) => {
   const data = v.safeParse(credentialsSchema, await c.req.json<unknown>().catch(() => null));
   if (!data.success) return c.json({ error: "invalid" }, 400);
+  const headers = new Headers(c.req.raw.headers);
+  headers.delete("content-length");
+  headers.set("content-type", "application/json");
   return auth.handler(
     new Request(c.req.url, {
       method: "POST",
-      headers: c.req.raw.headers,
+      headers,
       body: JSON.stringify(data.output),
     }),
   );
 });
 access.post("/auth/sign-out", async (c) => {
-  const current = await identity(c.req.raw.headers);
+  const current = await auth.api.getSession({ headers: c.req.raw.headers });
   const result = await auth.handler(c.req.raw);
-  if (current && result.ok) revoked.emit("user", current.id);
+  if (current && result.ok) revoked.emit("session", current.session.id);
   return result;
 });
 access.post("/invitations/accept", async (c) => {

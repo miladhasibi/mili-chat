@@ -135,12 +135,14 @@ function Thread({ room, me, live }: ThreadProps) {
       merge(id, earlier);
       if (earlier.length < pageSize) setStart(true);
       requestAnimationFrame(() => {
-        if (el) el.scrollTop += el.scrollHeight - height;
+        if (el && !jump) el.scrollTop += el.scrollHeight - height;
       });
     },
   });
+  const navigating = useRef(false);
   const fetchOlder = older.mutate;
   useEffect(() => {
+    navigating.current = Boolean(jump);
     if (!jump || !rows.length) return;
     const target = document.getElementById(`msg-${jump}`);
     if (target) {
@@ -157,9 +159,10 @@ function Thread({ room, me, live }: ThreadProps) {
       !rows.some((msg) => msg.clientId === item.payload.clientId),
   );
   const last = rows.at(-1)?.id;
+
   useEffect(() => {
     const element = timeline.current;
-    if (element && !useSelection.getState().jump) element.scrollTop = element.scrollHeight;
+    if (element && !navigating.current) element.scrollTop = element.scrollHeight;
   }, [last, pending.length]);
   return (
     <>
@@ -286,7 +289,9 @@ function SendBox({
       {reply && (
         <div className="reply-bar">
           <Icon name="reply" />
-          <span className="truncate">{reply.text}</span>
+          <span dir="auto" className="truncate">
+            {reply.text}
+          </span>
           <button type="button" aria-label="لغو پاسخ" onClick={clear}>
             <Icon name="close" />
           </button>

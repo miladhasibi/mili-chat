@@ -52,7 +52,6 @@ export interface Conversation {
 }
 export interface Events {
   "message:created": (message: Message) => void;
-  "conversations:changed": () => void;
 }
 export interface Commands {
   "message:send": (message: Outgoing, ack: (message: Message | null) => void) => void;

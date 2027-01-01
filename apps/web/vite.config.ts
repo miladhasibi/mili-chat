@@ -40,7 +40,15 @@ export default defineConfig({
     }),
     react(),
     tailwindcss(),
-    { name: "local-emoji", buildStart: copyEmoji },
+    {
+      name: "local-emoji",
+      configureServer() {
+        copyEmoji("public/emoji");
+      },
+      writeBundle() {
+        copyEmoji("dist/emoji");
+      },
+    },
   ],
   server: {
     proxy: {

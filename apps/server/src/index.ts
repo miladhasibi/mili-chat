@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs";
+import { config } from "./config.ts";
+import { bodyLimit } from "hono/body-limit";
 import { scheduleCleanup } from "./media.ts";
 import { chat } from "./chat.ts";
 import { realtime } from "./realtime.ts";
@@ -12,7 +15,27 @@ import { healthy, initialize } from "./services.ts";
 await initialize();
 scheduleCleanup();
 const app = new Hono();
-app.use(secureHeaders());
+app.use(
+  secureHeaders({
+    referrerPolicy: "no-referrer",
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      connectSrc: ["'self'", config.APP_ORIGIN.replace(/^http/u, "ws")],
+      imgSrc: ["'self'", "data:", "blob:"],
+      mediaSrc: ["'self'", "blob:"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      frameAncestors: ["'none'"],
+      objectSrc: ["'none'"],
+      baseUri: ["'none'"],
+      formAction: ["'self'"],
+    },
+  }),
+);
+const smallBody = bodyLimit({ maxSize: 16 * 1024 });
+app.use("/api/auth/*", smallBody);
+app.use("/api/conversations", smallBody);
+app.use("/api/invitations/*", smallBody);
+
 app.use("/api/*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");
   await next();
@@ -29,7 +52,9 @@ app.get("/api/health", async (c) => {
 app.route("/api", access);
 app.route("/api", chat);
 app.all("/api/*", (c) => c.notFound());
-app.use("*", serveStatic({ root: "./public" }));
-app.get("*", serveStatic({ path: "./public/index.html" }));
+if (existsSync("./public/index.html")) {
+  app.use("*", serveStatic({ root: "./public" }));
+  app.get("/invite/:token", serveStatic({ path: "./public/index.html" }));
+}
 const server = serve({ fetch: app.fetch, port: 3000 });
 if (server instanceof Server) realtime(server);

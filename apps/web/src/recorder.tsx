@@ -56,6 +56,7 @@ export function Recorder({ limit, ready, disabled }: Props) {
     setWaiting(true);
     let stream: MediaStream | undefined;
     try {
+      if (typeof MediaRecorder === "undefined") throw new Error("unsupported");
       const mimeType = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus"].find(
         (type) => MediaRecorder.isTypeSupported(type),
       );

@@ -30,15 +30,17 @@ export function merge(id: string, items: Message[]) {
 export function history(id: string, cursor = "") {
   return api<Message[]>(`conversations/${id}/messages${cursor}`);
 }
-export async function sync(id: string) {
-  const latest = client.getQueryData<Message[]>(key(id))?.at(-1)?.id;
+export async function sync(
+  id: string,
+  latest = client.getQueryData<Message[]>(key(id))?.at(-1)?.id,
+) {
   if (!latest) {
     merge(id, await history(id));
     return;
   }
   const newer = await history(id, `?after=${latest}`);
   merge(id, newer);
-  if (newer.length === pageSize) await sync(id);
+  if (newer.length === pageSize) await sync(id, newer.at(-1)?.id);
 }
 
 export function useLive() {
@@ -76,10 +78,15 @@ export function useLive() {
       .on("disconnect", (reason) => {
         disconnect();
         if (reason === "io server disconnect")
-          void client.invalidateQueries({ queryKey: ["session"] }).then(() => socket.connect());
+          void client.invalidateQueries({ queryKey: ["session"] }).then(() => {
+            if (client.getQueryData(["session"])) socket.connect();
+          });
       })
       .on("connect_error", (error) => {
-        if (error.message === "unauthorized") client.setQueryData(["session"], null);
+        if (error.message === "unauthorized") {
+          client.removeQueries({ predicate: (q) => q.queryKey[0] !== "session" });
+          client.setQueryData(["session"], null);
+        }
       });
     socket.connect();
     return () => {

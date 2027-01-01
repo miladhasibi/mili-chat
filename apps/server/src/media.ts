@@ -1,4 +1,4 @@
-import { voice } from "./voice.ts";
+import { voice, validVisual } from "./voice.ts";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +26,7 @@ async function validate(path: string, kind: string) {
   const type = await fileTypeFromFile(path);
   if (kind === "voice" && type) return voice(path, type.mime);
   const allowed = kind === "image" ? images : videos;
-  if (!type || !allowed.has(type.mime)) return null;
+  if (!type || !allowed.has(type.mime) || !(await validVisual(path, type.mime))) return null;
   return { path, mime: type.mime };
 }
 
