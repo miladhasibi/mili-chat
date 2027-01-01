@@ -29,11 +29,13 @@ export function Empty() {
 export function Layout({
   me,
   sidebar,
+  badge,
   children,
   offline,
 }: {
   me: Profile;
   sidebar: ReactNode;
+  badge: ReactNode;
   children?: ReactNode;
   offline: boolean;
 }) {
@@ -44,7 +46,7 @@ export function Layout({
       )}
       <aside>
         <header>
-          <Brand />
+          <Brand>{badge}</Brand>
         </header>
         {sidebar}
         <footer>

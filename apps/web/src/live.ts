@@ -1,19 +1,9 @@
-import type { Commands, Events, Message, Outgoing } from "@mili/shared";
+import type { Commands, Events, Message, Outgoing, Receipt } from "@mili/shared";
 import { pageSize } from "@mili/shared";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useEffectEvent, useState, useMemo } from "react";
 import { io, type Socket } from "socket.io-client";
-import { create } from "zustand";
 import { api, client } from "./api.ts";
 
-interface Selection {
-  current: string | null;
-  jump?: number;
-  open: (id: string | null, jump?: number) => void;
-}
-export const useSelection = create<Selection>((set) => ({
-  current: null,
-  open: (current, jump) => set({ current, jump }),
-}));
 interface Pending {
   payload: Outgoing;
   failed: boolean;
@@ -23,9 +13,18 @@ const key = (id: string) => ["messages", id];
 export function merge(id: string, items: Message[]) {
   client.setQueryData<Message[]>(key(id), (old) => {
     const map = new Map((old ?? []).map((item) => [item.id, item]));
-    for (const msg of items) map.set(msg.id, msg);
+    // An older history response or send acknowledgement can race a live receipt.
+    for (const msg of items) {
+      if (!map.get(msg.id)?.seen) map.set(msg.id, msg);
+    }
     return [...map.values()].sort((a, b) => a.id - b.id);
   });
+}
+export function markSeen({ conversationId, messageIds }: Receipt) {
+  const ids = new Set(messageIds);
+  client.setQueryData<Message[]>(key(conversationId), (rows) =>
+    rows?.map((row) => (ids.has(row.id) ? { ...row, seen: true } : row)),
+  );
 }
 export function history(id: string, cursor = "") {
   return api<Message[]>(`conversations/${id}/messages${cursor}`);
@@ -34,7 +33,7 @@ export async function sync(
   id: string,
   latest = client.getQueryData<Message[]>(key(id))?.at(-1)?.id,
 ) {
-  if (!latest) {
+  if (latest === undefined) {
     merge(id, await history(id));
     return;
   }
@@ -43,13 +42,35 @@ export async function sync(
   if (newer.length === pageSize) await sync(id, newer.at(-1)?.id);
 }
 
-export function useLive() {
+export function useLive(me: string, current?: string) {
   const socket = useMemo<Connection>(
     () => io({ autoConnect: false, transports: ["websocket"] }),
     [],
   );
   const [online, setOnline] = useState(false);
   const [outbox, setOutbox] = useState<Pending[]>([]);
+  const [incoming, setIncoming] = useState<Message>();
+  useEffect(() => {
+    if (!incoming) return;
+    const timer = setTimeout(() => setIncoming(undefined), 5500);
+    return () => clearTimeout(timer);
+  }, [incoming]);
+  const receive = useEffectEvent((msg: Message) => {
+    if (msg.conversationId === current || client.getQueryData(key(msg.conversationId)))
+      merge(msg.conversationId, [msg]);
+    if (msg.senderId !== me && msg.conversationId !== current) setIncoming(msg);
+    void client.invalidateQueries({ queryKey: ["conversations"] });
+  });
+  const catchUp = useEffectEvent(() => {
+    // Receipts for existing messages may have arrived while disconnected.
+    client.removeQueries({ queryKey: ["messages"], type: "inactive" });
+    if (!current) return;
+    const rows = client.getQueryData<Message[]>(key(current));
+    const first = rows?.find((row) => !row.seen);
+    void sync(current, first ? first.id - 1 : undefined).catch(() =>
+      client.invalidateQueries({ queryKey: key(current) }),
+    );
+  });
   useEffect(() => {
     const disconnect = () => setOnline(false);
     function offline() {
@@ -65,17 +86,15 @@ export function useLive() {
       setOnline(true);
       void client.invalidateQueries({ queryKey: ["conversations"] });
       void client.invalidateQueries({ queryKey: ["limits"] });
-      const { current } = useSelection.getState();
-      if (current)
-        void sync(current).catch(() => client.invalidateQueries({ queryKey: key(current) }));
-    }
-    function receive(msg: Message) {
-      if (useSelection.getState().current === msg.conversationId) merge(msg.conversationId, [msg]);
-      void client.invalidateQueries({ queryKey: ["conversations"] });
+      catchUp();
     }
     socket
       .on("connect", connected)
-      .on("message:created", receive)
+      .on("message:created", (msg) => receive(msg))
+      .on("message:read", (receipt) => {
+        markSeen(receipt);
+        void client.invalidateQueries({ queryKey: ["conversations"] });
+      })
       .on("limits:changed", () => void client.invalidateQueries({ queryKey: ["limits"] }))
       .on("disconnect", (reason) => {
         disconnect();
@@ -96,7 +115,6 @@ export function useLive() {
       window.removeEventListener("online", reconnect);
       socket.removeAllListeners();
       socket.disconnect();
-      useSelection.getState().open(null);
     };
   }, [socket]);
   function send(payload: Outgoing) {
@@ -112,5 +130,5 @@ export function useLive() {
       setOutbox(rest);
     });
   }
-  return { online, send, outbox };
+  return { online, send, outbox, incoming };
 }

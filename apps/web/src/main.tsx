@@ -34,7 +34,7 @@ export function Login({ token, management }: { token?: string; management?: bool
         management ? "admin/auth/sign-in/email" : "auth/sign-in/email",
         v.parse(credentialsSchema, body),
       );
-      window.location.replace(management ? "/admin" : "/");
+      window.location.replace(token ? "/" : window.location.href);
     },
   });
   return (
@@ -116,6 +116,7 @@ export function Login({ token, management }: { token?: string; management?: bool
   );
 }
 export function Home() {
+  const current = chatRoute.useParams({ shouldThrow: false })?.conversationId;
   const session = useQuery({
     queryKey: ["session"],
     queryFn: () => api<Profile | null>("auth/get-session"),
@@ -132,7 +133,7 @@ export function Home() {
       </main>
     );
   if (!session.data) return <Login />;
-  return <Inbox me={session.data} />;
+  return <Inbox me={session.data} current={current} />;
 }
 const Panel = lazy(() => import("./admin.tsx"));
 export function AdminPage() {
@@ -159,6 +160,8 @@ export function AdminPage() {
   );
 }
 const rootRoute = createRootRoute({ component: Outlet });
+const inboxRoute = createRoute({ getParentRoute: () => rootRoute, id: "inbox", component: Home });
+const chatRoute = createRoute({ getParentRoute: () => inboxRoute, path: "/chat/$conversationId" });
 const inviteRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/invite/$token",
@@ -169,11 +172,19 @@ export function Invite() {
 }
 const router = createRouter({
   routeTree: rootRoute.addChildren([
-    createRoute({ getParentRoute: () => rootRoute, path: "/", component: Home }),
+    inboxRoute.addChildren([
+      createRoute({ getParentRoute: () => inboxRoute, path: "/" }),
+      chatRoute,
+    ]),
     createRoute({ getParentRoute: () => rootRoute, path: "/admin", component: AdminPage }),
     inviteRoute,
   ]),
 });
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: typeof router;
+  }
+}
 const root = document.getElementById("root");
 if (root)
   createRoot(root).render(

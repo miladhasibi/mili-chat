@@ -73,6 +73,11 @@ CREATE INDEX attachments_owner ON attachments(owner_id);
 CREATE TABLE media_settings (singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton), settings jsonb);
 INSERT INTO media_settings DEFAULT VALUES;
 `,
+  // A legacy message has no receipt. Only new messages start out unread.
+  `ALTER TABLE messages ADD COLUMN seen boolean;
+ALTER TABLE messages ALTER COLUMN seen SET DEFAULT false;
+CREATE INDEX unread_messages ON messages(conversation_id,sender_id,id) WHERE seen=false;
+`,
 ];
 
 export async function migrate(db: Database) {

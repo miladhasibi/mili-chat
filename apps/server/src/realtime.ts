@@ -1,5 +1,5 @@
 import type { Server as HttpServer } from "node:http";
-import { type Events, type Commands, outgoingSchema } from "@mili/shared";
+import { type Events, type Commands, type Receipt, outgoingSchema } from "@mili/shared";
 import { Server } from "socket.io";
 import * as v from "valibot";
 import { getSession, identity, changes } from "./auth.ts";
@@ -28,6 +28,9 @@ export function realtime(server: HttpServer) {
   changes.on("session", (id: string) => io.in(`session:${id}`).disconnectSockets(true));
   changes.on("user", (id: string) => io.in(id).disconnectSockets(true));
   changes.on("limits", () => io.emit("limits:changed"));
+  changes.on("read", (users: string[], receipt: Receipt) =>
+    io.to(users).emit("message:read", receipt),
+  );
   io.on("connection", (socket) => {
     const user = socket.data.id;
     const headers = new Headers({ cookie: socket.handshake.headers.cookie ?? "" });

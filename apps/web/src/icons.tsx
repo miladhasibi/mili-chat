@@ -19,6 +19,8 @@ const paths = {
   mic: "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 1 0 14 0m-7 7v4",
   stop: "M6 6h12v12H6z",
   check: "m4 12 5 5L20 6",
+  checks: "m2 12 5 5L18 6m-6 10 2 2L23 8",
+  clock: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 6v6l4 2",
 };
 export function Icon({ name }: { name: keyof typeof paths }) {
   return (

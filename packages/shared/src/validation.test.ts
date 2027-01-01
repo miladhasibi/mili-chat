@@ -1,6 +1,13 @@
 import * as v from "valibot";
 import { expect, it } from "vite-plus/test";
-import { usernameSchema, normalize, mediaSettingsSchema, userActionSchema } from "./index.ts";
+import {
+  usernameSchema,
+  normalize,
+  mediaSettingsSchema,
+  userActionSchema,
+  pageSize,
+  readSchema,
+} from "./index.ts";
 
 it("normalize account handles without exposing email addresses", () => {
   expect(v.parse(usernameSchema, "  Ali_12 ")).toBe("ali_12");
@@ -9,6 +16,13 @@ it("normalize account handles without exposing email addresses", () => {
 
 it("matches Persian and Arabic variants in searches", () => {
   expect(normalize("كتاب كوچيك")).toBe("کتاب کوچیک");
+});
+
+it("limits read receipts to one page of valid message ids", () => {
+  const ids = Array.from({ length: pageSize }, (_, i) => i + 1);
+  expect(v.is(readSchema, { messageIds: ids })).toBe(true);
+  for (const messageIds of [[], [0], [1.5], ["1"], [2147483648], [...ids, 42]])
+    expect(v.is(readSchema, { messageIds })).toBe(false);
 });
 
 it("validates file limits separately from optional aggregate quotas", () => {

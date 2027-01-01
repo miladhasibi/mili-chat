@@ -6,13 +6,15 @@ import {
   type Profile,
   type Message,
   type Outgoing,
+  type Receipt,
+  readSchema,
   uuidSchema,
   pageSize,
 } from "@mili/shared";
 import { sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import * as v from "valibot";
-import { identity, type Env } from "./auth.ts";
+import { changes, identity, type Env } from "./auth.ts";
 import { db } from "./services.ts";
 
 export const chat = new Hono<Env>();
@@ -35,10 +37,14 @@ chat.get("/conversations", async (c) => {
   const me = c.get("user").id;
   const list = await db.execute<Conversation & Record<string, unknown>>(sql`
  SELECT mine.conversation_id AS id,json_build_object('id',u.id,'name',u.name) AS peer,
- m.body AS "lastText",m.sent_at AS "lastAt"
+ m.body AS "lastText",m.sent_at AS "lastAt",unread.*
  FROM members mine JOIN members other ON other.conversation_id=mine.conversation_id AND other.user_id<>mine.user_id
  JOIN users u ON u.id=other.user_id
  LEFT JOIN LATERAL (SELECT body,sent_at FROM messages WHERE conversation_id=mine.conversation_id ORDER BY id DESC LIMIT 1) m ON true
+ CROSS JOIN LATERAL (
+   SELECT count(*)::int AS "unreadCount", min(id) AS "firstUnreadId"
+   FROM messages WHERE conversation_id=mine.conversation_id AND sender_id=other.user_id AND seen=false
+ ) unread
  WHERE mine.user_id=${me} ORDER BY m.sent_at DESC NULLS LAST,u.name`);
   return c.json(list.rows);
 });
@@ -67,7 +73,7 @@ chat.post("/conversations", async (c) => {
 });
 
 chat.route("/attachments", media);
-const columns = sql`m.id,m.attachment_id as "attachmentId",(SELECT a.mime FROM attachments a WHERE a.id=m.attachment_id) as mime,m.reply_id as "replyId",(SELECT left(q.body,120) FROM messages q WHERE q.id=m.reply_id AND q.conversation_id=m.conversation_id) AS quote, m.sent_at as "sentAt",m.client_id as "clientId", m.conversation_id as "conversationId",m.body as text,m.sender_id as "senderId"`;
+const columns = sql`m.id,m.seen,m.attachment_id as "attachmentId",(SELECT a.mime FROM attachments a WHERE a.id=m.attachment_id) as mime,m.reply_id as "replyId",(SELECT left(q.body,120) FROM messages q WHERE q.id=m.reply_id AND q.conversation_id=m.conversation_id) AS quote, m.sent_at as "sentAt",m.client_id as "clientId", m.conversation_id as "conversationId",m.body as text,m.sender_id as "senderId"`;
 const queryMessages = async (where: SQL, ascending = false) => {
   const data = await db.execute<Message & Record<string, unknown>>(
     sql`SELECT ${columns} FROM messages m WHERE ${where} ORDER BY m.id ${ascending ? sql`ASC` : sql`DESC`} LIMIT ${pageSize}`,
@@ -83,6 +89,24 @@ chat.get("/conversations/:id/messages", async (c) => {
     return c.json({ error: "cursor" }, 400);
   const bounds = after ? sql`AND m.id>${cursor}` : before ? sql`AND m.id<${cursor}` : sql.empty();
   return c.json(await queryMessages(sql`m.conversation_id=${id} ${bounds}`, Boolean(after)));
+});
+chat.post("/conversations/:id/read", async (c) => {
+  const conversationId = c.req.param("id");
+  const reader = c.get("user").id;
+  if (!(await isMember(conversationId, reader))) return c.notFound();
+  const input = v.safeParse(readSchema, await c.req.json<unknown>().catch(() => null));
+  if (!input.success) return c.json({ error: "messages" }, 400);
+  const { rows } = await db.execute<{ id: number; sender: string }>(sql`
+    UPDATE messages SET seen=true
+    WHERE conversation_id=${conversationId} AND sender_id<>${reader}
+      AND id IN ${input.output.messageIds} AND seen IS NOT TRUE
+    RETURNING id, sender_id AS sender`);
+  const sender = rows[0]?.sender;
+  if (sender) {
+    const receipt: Receipt = { conversationId, messageIds: rows.map((row) => row.id) };
+    changes.emit("read", [reader, sender], receipt);
+  }
+  return c.json({ ok: true });
 });
 export async function save(sender: string, input: Outgoing) {
   const { conversationId, clientId, text } = input;

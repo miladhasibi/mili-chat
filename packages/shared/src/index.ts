@@ -29,16 +29,25 @@ export interface Profile {
 }
 export const pageSize = 40;
 export const uuidSchema = v.pipe(v.string(), v.uuid());
+const messageId = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2147483647));
+export const readSchema = v.object({
+  messageIds: v.pipe(v.array(messageId), v.minLength(1), v.maxLength(pageSize)),
+});
+export interface Receipt {
+  conversationId: string;
+  messageIds: number[];
+}
 export const outgoingSchema = v.object({
   conversationId: uuidSchema,
   clientId: uuidSchema,
   attachmentId: v.optional(uuidSchema),
-  replyId: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2147483647))),
+  replyId: v.optional(messageId),
   text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(4000)),
 });
 export type Outgoing = v.InferOutput<typeof outgoingSchema>;
 export interface Message extends Outgoing {
   id: number;
+  seen: boolean | null;
   mime?: string;
   senderId: string;
   quote?: string;
@@ -49,10 +58,13 @@ export interface Conversation {
   peer: Profile;
   lastText: string | null;
   lastAt: string | null;
+  unreadCount: number;
+  firstUnreadId: number | null;
 }
 export interface Events {
   "limits:changed": () => void;
   "message:created": (message: Message) => void;
+  "message:read": (receipt: Receipt) => void;
 }
 export interface Commands {
   "message:send": (message: Outgoing, ack: (message: Message | null) => void) => void;

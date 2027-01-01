@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Icon } from "./icons.tsx";
 import { chooseTheme, useTheme } from "./theme.ts";
 
@@ -7,7 +8,7 @@ const choices = [
   { value: "dark", icon: "moon", label: "حالت تاریک" },
 ] as const;
 
-export function Brand() {
+export function Brand({ children }: { children?: ReactNode }) {
   const theme = useTheme();
   return (
     <div className="brand">
@@ -15,6 +16,7 @@ export function Brand() {
         م
       </span>
       میلی چت
+      {children}
       <fieldset className="themes" aria-label="ظاهر برنامه">
         {choices.map(({ value, icon, label }) => (
           <label key={value} title={label}>

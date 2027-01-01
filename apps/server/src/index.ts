@@ -36,6 +36,7 @@ const smallBody = bodyLimit({ maxSize: 16 * 1024 });
 app.use("/api/auth/*", smallBody);
 app.use("/api/admin/*", smallBody);
 app.use("/api/conversations", smallBody);
+app.use("/api/conversations/:id/read", smallBody);
 app.use("/api/invitations/*", smallBody);
 
 app.use("/api/*", async (c, next) => {
@@ -59,6 +60,7 @@ if (existsSync("./public/index.html")) {
   app.use("*", serveStatic({ root: "./public" }));
   app.get("/admin/", (c) => c.redirect("/admin"));
   app.get("/admin", serveStatic({ path: "./public/index.html" }));
+  app.get("/chat/:id", serveStatic({ path: "./public/index.html" }));
   app.get("/invite/:token", serveStatic({ path: "./public/index.html" }));
 }
 const server = serve({ fetch: app.fetch, port: 3000 });

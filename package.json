@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "init-env": "node scripts/init-env.ts",
+    "deploy": "docker compose up -d --build --wait",
     "create-admin": "docker compose exec -T app node dist/cli.js create-admin",
     "reset-admin": "docker compose exec -T app node dist/cli.js reset-admin",
     "create-invite": "docker compose exec -T app node dist/cli.js invite",

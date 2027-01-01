@@ -114,6 +114,111 @@ test("theme follows the system until overridden and persists across pages", asyn
   await expect(form).toHaveCSS("background-color", lightColor);
 });
 
+async function holdFirstMessage(page: Page) {
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.routeWebSocket("**/socket.io/**", (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((data) => {
+      if (typeof data === "string" && data.includes('"message:send"'))
+        void ready.then(() => server.send(data));
+      else server.send(data);
+    });
+  });
+  return release;
+}
+
+test("unread messages, live receipts and persistent chat routes", async ({ browser, page }) => {
+  // Keep the sign-in rate limit independent of the other chat tests.
+  await page.setExtraHTTPHeaders({ "x-real-ip": "192.0.2.21" });
+  const reader = await browser.newPage({
+    extraHTTPHeaders: { "x-real-ip": "192.0.2.22" },
+    viewport: { width: 320, height: 680 },
+    serviceWorkers: "block",
+  });
+  const release = await holdFirstMessage(page);
+  await Promise.all([register(page, "writer"), register(reader, "reader")]);
+  await page.getByPlaceholder("جست‌وجوی کاربر و پیام").fill("reader");
+  await page.getByText("@reader", { exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/[\d\-a-f]{36}$/u);
+  const url = page.url();
+  await page.locator("textarea").fill("اول");
+  await page.getByRole("button", { name: "ارسال", exact: true }).click();
+  await expect(page.getByTitle("در انتظار ارسال")).toBeVisible();
+  release();
+  await expect(page.getByTitle("ارسال شده")).toBeVisible();
+  await send(page, "دوم");
+  await expect(page.getByTitle("ارسال شده")).toHaveCount(2);
+  await expect(page.locator(".unread")).toHaveCount(0);
+  const count = reader.locator(".contact .unread");
+  await expect(count).toHaveText("۲");
+  await expect(reader.locator(".brand .unread")).toHaveText("۲");
+  expect(await reader.evaluate(() => document.body.scrollWidth)).toBe(320);
+  await expect(reader).toHaveTitle("(۲) میلی چت");
+  await expect(reader.locator(".new-message")).toContainText("@writer");
+  const room = url.split("/").at(-1);
+  const firstId = await page.locator(".bubble").first().getAttribute("id");
+  const ownRead = await page.request.post(`/api/conversations/${room}/read`, {
+    headers: { origin },
+    data: { messageIds: [Number(firstId?.slice(4))] },
+  });
+  expect(ownRead.ok()).toBe(true);
+  await reader.reload();
+  await expect(count).toHaveText("۲");
+  await reader.locator("button.contact").click();
+  await expect(reader).toHaveURL(url);
+  await expect(page.getByTitle("دیده شده")).toHaveCount(2);
+  await expect(reader.locator(".unread")).toHaveCount(0);
+  await expect(reader).toHaveTitle("میلی چت");
+  await expect(reader.locator(".bubble [title='دیده شده']")).toHaveCount(0);
+  await reader.reload();
+  await expect(reader.locator(".thread header")).toContainText("@writer");
+  await expect(reader.locator(".bubble")).toHaveCount(2);
+  await reader.goBack();
+  await expect(reader).toHaveURL(`${origin}/`);
+  await reader.goForward();
+  await expect(reader).toHaveURL(url);
+  await page.reload();
+  await expect(page.getByTitle("دیده شده")).toHaveCount(2);
+
+  await reader.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await send(page, "سوم");
+  await expect(reader.locator(".thread header .unread")).toHaveText("۱");
+  await expect(reader.locator(".bubble")).toHaveCount(3);
+  await expect(page.getByTitle("ارسال شده")).toHaveCount(1);
+  await page.context().setOffline(true);
+  await expect(page.locator(".offline")).toBeVisible();
+  await reader.evaluate(() => {
+    Reflect.deleteProperty(document, "hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(reader.locator(".unread")).toHaveCount(0);
+  await page.context().setOffline(false);
+  await expect(page.getByTitle("دیده شده")).toHaveCount(3);
+  await reader.getByRole("button", { name: "بازگشت" }).click();
+  await expect(reader).toHaveURL(`${origin}/`);
+  await send(page, "چهارم");
+  await reader.locator(".new-message").click();
+  await expect(reader).toHaveURL(url);
+  await expect(page.getByTitle("دیده شده")).toHaveCount(4);
+  await send(page, "پیام بلند\n".repeat(35));
+  await expect(page.getByTitle("دیده شده")).toHaveCount(5);
+  const timeline = reader.locator(".timeline");
+  await timeline.evaluate((el) => el.scrollTo(0, 0));
+  await expect(reader.locator(".bubble").first()).toBeInViewport();
+  await send(page, "پایین صفحه");
+  await expect(reader.locator(".thread header .unread")).toHaveText("۱");
+  await expect(reader.locator(".bubble").last()).not.toBeInViewport();
+  await reader.getByRole("button", { name: "رفتن به اولین پیام خوانده‌نشده" }).click();
+  await expect(page.getByTitle("دیده شده")).toHaveCount(6);
+  await reader.close();
+});
+
 test("private chat, reply, media, offline recovery and search", async ({ browser, page }) => {
   const bob = await browser.newPage({ viewport: { width: 320, height: 680 } });
   const outsider = await browser.newPage();
@@ -148,6 +253,13 @@ test("private chat, reply, media, offline recovery and search", async ({ browser
   assert(hit);
   const history = `/api/conversations/${hit.conversationId}/messages`;
   expect((await outsider.request.get(history)).status()).toBe(404);
+  const read = `/api/conversations/${hit.conversationId}/read`;
+  const invalid = { headers: { origin }, data: { messageIds: [] } };
+  expect((await outsider.request.post(read, invalid)).status()).toBe(404);
+  expect((await page.request.post(read, invalid)).status()).toBe(400);
+  await outsider.goto(`/chat/${hit.conversationId}`);
+  await expect(outsider).toHaveURL(`${origin}/`);
+  await expect(outsider.locator(".bubble")).toHaveCount(0);
   expect(
     await (await outsider.request.get(`/api/search?q=${encodeURIComponent("كتاب")}`)).json(),
   ).toEqual([]);
@@ -175,6 +287,16 @@ test("private chat, reply, media, offline recovery and search", async ({ browser
   await page.getByRole("button", { name: "ارسال فایل" }).click();
   await expect(bob.locator("audio")).toBeVisible();
   expect(await bob.evaluate(() => document.body.scrollWidth)).toBe(320);
+  await outsider.getByPlaceholder("جست‌وجوی کاربر و پیام").fill("bob");
+  await outsider.getByText("@bob", { exact: true }).click();
+  await send(outsider, "یک گفت‌وگوی دیگر");
+  await expect(bob.locator(".back .unread")).toHaveText("۱");
+  await expect(bob.locator(".thread header")).toContainText("@alice");
+  await bob.locator(".new-message").click();
+  await expect(bob.locator(".thread header")).toContainText("@eve");
+  await expect(outsider.getByTitle("دیده شده")).toBeVisible();
+  await bob.goBack();
+  await expect(bob.locator(".thread header")).toContainText("@alice");
   await page.getByRole("button", { name: "خروج" }).click();
   await expect(page.locator("[name=email]")).toBeVisible();
   expect((await page.request.get(history)).status()).toBe(401);
