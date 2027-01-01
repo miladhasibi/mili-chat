@@ -1,4 +1,5 @@
 import {
+  normalize,
   type Conversation,
   type Profile,
   type Message,
@@ -70,7 +71,7 @@ export async function isMember(id: string, user: string) {
       .rowCount === 1
   );
 }
-const columns = sql`m.id, m.sent_at as "sentAt",m.client_id as "clientId", m.conversation_id as "conversationId",m.body as text,m.sender_id as "senderId"`;
+const columns = sql`m.id,m.reply_id as "replyId",(SELECT left(q.body,120) FROM messages q WHERE q.id=m.reply_id AND q.conversation_id=m.conversation_id) AS quote, m.sent_at as "sentAt",m.client_id as "clientId", m.conversation_id as "conversationId",m.body as text,m.sender_id as "senderId"`;
 const queryMessages = async (where: SQL, ascending = false) => {
   const data = await db.execute<Message & Record<string, unknown>>(
     sql`SELECT ${columns} FROM messages m WHERE ${where} ORDER BY m.id ${ascending ? sql`ASC` : sql`DESC`} LIMIT ${pageSize}`,
@@ -90,8 +91,17 @@ chat.get("/conversations/:id/messages", async (c) => {
 export async function save(sender: string, input: Outgoing) {
   const { conversationId, clientId, text } = input;
   if (!(await isMember(conversationId, sender))) return null;
+  if (
+    input.replyId &&
+    !(
+      await db.execute(
+        sql`SELECT 1 FROM messages WHERE id=${input.replyId} AND conversation_id=${conversationId}`,
+      )
+    ).rowCount
+  )
+    return null;
   const inserted = await db.execute(
-    sql`INSERT INTO messages(client_id,conversation_id,sender_id,body) VALUES(${clientId},${conversationId},${sender},${text}) ON CONFLICT(sender_id,client_id) DO NOTHING`,
+    sql`INSERT INTO messages(client_id,conversation_id,sender_id,body,reply_id) VALUES(${clientId},${conversationId},${sender},${text},${input.replyId ?? null}) ON CONFLICT(sender_id,client_id) DO NOTHING`,
   );
   const [message] = await queryMessages(
     sql`m.sender_id=${sender} AND m.client_id=${clientId} AND m.conversation_id=${conversationId}`,
@@ -106,3 +116,16 @@ export async function save(sender: string, input: Outgoing) {
     : [];
   return { message, users: users.map((u) => u.user_id) };
 }
+chat.get("/search", async (c) => {
+  const q = c.req.query("q")?.trim();
+  const room = c.req.query("conversationId");
+  const before = Number(c.req.query("before") ?? 2147483647);
+  if (!q || q.length > 100 || !Number.isSafeInteger(before) || (room && !v.is(uuidSchema, room)))
+    return c.json({ error: "query" }, 400);
+  const pattern = `%${normalize(q).replaceAll("!", "!!").replaceAll("%", "!%").replaceAll("_", "!_")}%`;
+  const filter = room ? sql`AND m.conversation_id=${room}` : sql.empty();
+  const hits =
+    await queryMessages(sql`m.id<${before} ${filter} AND m.searchable LIKE ${pattern} ESCAPE '!'
+ AND EXISTS (SELECT 1 FROM members a WHERE a.conversation_id=m.conversation_id AND a.user_id=${c.get("user").id})`);
+  return c.json(hits);
+});

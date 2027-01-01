@@ -1,3 +1,4 @@
+import { Results } from "./results.tsx";
 import type { Conversation, Profile, Message } from "@mili/shared";
 import { pageSize } from "@mili/shared";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -38,9 +39,18 @@ export function Inbox({ me }: { me: Profile }) {
   const currentChat = chats.data?.find((row) => row.id === current);
   const sidebar = (
     <>
-      <Search value={input} change={setInput} label="جست‌وجوی نام کاربری" />
+      <Search value={input} change={setInput} label="جست‌وجوی کاربر و پیام" />
       <div className="contacts">
-        {chats.isError || users.isError || create.isError ? (
+        {query && (
+          <Results
+            query={query}
+            choose={(hit) => {
+              setInput("");
+              open(hit.conversationId, hit.id);
+            }}
+          />
+        )}
+        {[chats, users, create].some((q) => q.isError) ? (
           <p className="notice" role="alert">
             دریافت اطلاعات انجام نشد.
           </p>
@@ -93,17 +103,15 @@ export function Inbox({ me }: { me: Profile }) {
   );
 }
 
-function Thread({
-  room,
-  me,
-  live,
-}: {
+interface ThreadProps {
   room: Conversation;
   me: Profile;
   live: ReturnType<typeof useLive>;
-}) {
-  const { id, peer } = room;
-  const { open } = useSelection();
+}
+function Thread({ room, me, live }: ThreadProps) {
+  const { id } = room;
+  const { open, jump } = useSelection();
+  const [reply, setReply] = useState<Message>();
   const timeline = useRef<HTMLDivElement>(null);
   const messages = useQuery({
     queryKey: ["messages", id],
@@ -129,6 +137,18 @@ function Thread({
       });
     },
   });
+  const fetchOlder = older.mutate;
+  useEffect(() => {
+    if (!jump || !rows.length) return;
+    const target = document.getElementById(`msg-${jump}`);
+    if (target) {
+      target.scrollIntoView({ block: "center" });
+      target.animate([{ boxShadow: "0 0 0 4px #f1b322" }, { boxShadow: "none" }], {
+        duration: 1800,
+      });
+      open(id);
+    } else if (!start && !older.isPending && !older.isError) fetchOlder();
+  }, [id, open, rows.length, jump, start, older.isPending, older.isError, fetchOlder]);
   const pending = live.outbox.filter(
     (item) =>
       item.payload.conversationId === id &&
@@ -137,17 +157,11 @@ function Thread({
   const last = rows.at(-1)?.id;
   useEffect(() => {
     const element = timeline.current;
-    if (element) element.scrollTop = element.scrollHeight;
+    if (element && !useSelection.getState().jump) element.scrollTop = element.scrollHeight;
   }, [last, pending.length]);
   return (
     <>
-      <header>
-        <button type="button" className="icon back" aria-label="بازگشت" onClick={() => open(null)}>
-          <Icon name="back" />
-        </button>
-        <Avatar name={peer.name} />
-        <b dir="ltr">@{peer.name}</b>
-      </header>
+      <ThreadHeader room={room} />
       <div className="timeline" ref={timeline}>
         {messages.isError && (
           <button type="button" className="notice m-auto" onClick={() => void messages.refetch()}>
@@ -173,7 +187,23 @@ function Thread({
             id={`msg-${msg.id}`}
             className={`bubble ${msg.senderId === me.id ? "mine" : ""}`}
           >
+            {msg.replyId && (
+              <button type="button" className="quote" onClick={() => open(id, msg.replyId)}>
+                {msg.quote}
+              </button>
+            )}
             <div dir="auto">{msg.text}</div>
+            <button
+              type="button"
+              className="respond"
+              aria-label="پاسخ"
+              onClick={() => {
+                setReply(msg);
+                document.querySelector("textarea")?.focus();
+              }}
+            >
+              <Icon name="reply" />
+            </button>
             <time title={new Date(msg.sentAt).toLocaleString("fa-IR")}>
               {clock.format(new Date(msg.sentAt))}
             </time>
@@ -197,10 +227,68 @@ function Thread({
           </article>
         ))}
       </div>
+      {reply && (
+        <div className="reply-bar">
+          <Icon name="reply" />
+          <span className="truncate">{reply.text}</span>
+          <button type="button" aria-label="لغو پاسخ" onClick={() => setReply(undefined)}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
       <Composer
         disabled={!live.online}
-        send={(text) => live.send({ text, clientId: crypto.randomUUID(), conversationId: id })}
+        send={(text) => {
+          live.send({
+            text,
+            replyId: reply?.id,
+            clientId: crypto.randomUUID(),
+            conversationId: id,
+          });
+          setReply(undefined);
+        }}
       />
+    </>
+  );
+}
+
+function ThreadHeader({ room }: { room: Conversation }) {
+  const { id, peer } = room;
+  const { open } = useSelection();
+  const [find, setFind] = useState(false);
+  const [term, setTerm] = useState("");
+  return (
+    <>
+      <header>
+        <button type="button" className="icon back" aria-label="بازگشت" onClick={() => open(null)}>
+          <Icon name="back" />
+        </button>
+        <Avatar name={peer.name} />
+        <b dir="ltr">@{peer.name}</b>
+        <button
+          type="button"
+          aria-label="جست‌وجو در گفت‌وگو"
+          className="icon"
+          onClick={() => setFind(!find)}
+        >
+          <Icon name="search" />
+        </button>
+      </header>
+      {find && (
+        <div className="finder">
+          <Search label="جست‌وجو در این چت" value={term} change={setTerm} />
+          {term.trim() && (
+            <Results
+              query={term.trim()}
+              room={id}
+              choose={(hit) => {
+                setFind(false);
+                open(id, hit.id);
+              }}
+            />
+          )}
+        </div>
+      )}
     </>
   );
 }

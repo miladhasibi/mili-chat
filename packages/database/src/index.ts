@@ -50,6 +50,10 @@ CREATE TABLE messages (
 );
 CREATE INDEX timeline ON messages(conversation_id,id DESC);
 `,
+  `ALTER TABLE messages ADD COLUMN reply_id integer REFERENCES messages(id);
+ALTER TABLE messages ADD COLUMN searchable text GENERATED ALWAYS AS (lower(translate(body,'يك','یک'))) STORED;
+CREATE INDEX message_search ON messages USING gin(searchable gin_trgm_ops);
+`,
 ];
 
 export async function migrate(db: Database) {

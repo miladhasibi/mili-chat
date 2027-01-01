@@ -272,3 +272,70 @@ time {
     font-size: 16px;
   }
 }
+.bubble {
+  position: relative;
+  min-width: 80px;
+}
+.respond {
+  position: absolute;
+  top: 50%;
+  right: -35px;
+  color: #686586;
+  transform: translateY(-50%);
+  padding: 5px;
+}
+.mine .respond {
+  right: auto;
+  left: -35px;
+}
+.respond svg {
+  width: 18px;
+}
+.respond:hover {
+  color: var(--accent);
+}
+.reply-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 24px;
+  color: var(--accent);
+  background: #eeebff;
+}
+.reply-bar button {
+  margin-inline-start: auto;
+}
+.quote {
+  display: block;
+  width: 100%;
+  text-align: start;
+  background: #9993cf40;
+  border-inline-start: 3px solid currentColor;
+  padding: 5px 10px;
+  border-radius: 8px;
+  margin-bottom: 5px;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60vw;
+}
+.results h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 8px 14px;
+}
+.results button {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.finder {
+  background: white;
+  max-height: 42%;
+  overflow-y: auto;
+  padding: 12px;
+}
+mark {
+  background: #ffdf77;
+}

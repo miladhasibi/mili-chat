@@ -32,12 +32,14 @@ export const uuidSchema = v.pipe(v.string(), v.uuid());
 export const outgoingSchema = v.object({
   conversationId: uuidSchema,
   clientId: uuidSchema,
+  replyId: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2147483647))),
   text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(4000)),
 });
 export type Outgoing = v.InferOutput<typeof outgoingSchema>;
 export interface Message extends Outgoing {
   id: number;
   senderId: string;
+  quote?: string;
   sentAt: string;
 }
 export interface Conversation {
@@ -52,4 +54,8 @@ export interface Events {
 }
 export interface Commands {
   "message:send": (message: Outgoing, ack: (message: Message | null) => void) => void;
+}
+
+export function normalize(text: string) {
+  return text.toLowerCase().replaceAll("ي", "ی").replaceAll("ك", "ک");
 }

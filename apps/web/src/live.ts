@@ -7,11 +7,12 @@ import { api, client } from "./api.ts";
 
 interface Selection {
   current: string | null;
-  open: (id: string | null) => void;
+  jump?: number;
+  open: (id: string | null, jump?: number) => void;
 }
 export const useSelection = create<Selection>((set) => ({
   current: null,
-  open: (current) => set({ current }),
+  open: (current, jump) => set({ current, jump }),
 }));
 interface Pending {
   payload: Outgoing;
