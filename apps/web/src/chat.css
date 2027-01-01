@@ -366,3 +366,31 @@ mark {
 .emoji-panel img {
   display: inline-block;
 }
+.preview {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  width: min(380px, 100%);
+  background: white;
+  box-shadow: 0 12px 40px #27204020;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 20px;
+  z-index: 6;
+  grid-template-columns: minmax(0, 1fr);
+}
+.preview :is(video, img),
+.bubble :is(video, img:not(.glyph)) {
+  border-radius: 12px;
+  max-height: 40dvh;
+  max-width: 100%;
+  object-fit: contain;
+}
+.preview progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.timeline > * {
+  flex-shrink: 0;
+}

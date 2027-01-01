@@ -1,3 +1,4 @@
+import { Attachment } from "./attachments.tsx";
 import { MessageText } from "./emoji.tsx";
 import { Results } from "./results.tsx";
 import type { Conversation, Profile, Message } from "@mili/shared";
@@ -193,7 +194,7 @@ function Thread({ room, me, live }: ThreadProps) {
                 {msg.quote}
               </button>
             )}
-            <MessageText text={msg.text} />
+            {msg.attachmentId ? <Attachment msg={msg} /> : <MessageText text={msg.text} />}
             <button
               type="button"
               className="respond"
@@ -228,27 +229,7 @@ function Thread({ room, me, live }: ThreadProps) {
           </article>
         ))}
       </div>
-      {reply && (
-        <div className="reply-bar">
-          <Icon name="reply" />
-          <span className="truncate">{reply.text}</span>
-          <button type="button" aria-label="لغو پاسخ" onClick={() => setReply(undefined)}>
-            <Icon name="close" />
-          </button>
-        </div>
-      )}
-      <Composer
-        disabled={!live.online}
-        send={(text) => {
-          live.send({
-            text,
-            replyId: reply?.id,
-            clientId: crypto.randomUUID(),
-            conversationId: id,
-          });
-          setReply(undefined);
-        }}
-      />
+      <SendBox room={room} live={live} reply={reply} clear={() => setReply(undefined)} />
     </>
   );
 }
@@ -290,6 +271,41 @@ function ThreadHeader({ room }: { room: Conversation }) {
           )}
         </div>
       )}
+    </>
+  );
+}
+
+function SendBox({
+  reply,
+  live,
+  room,
+  clear,
+}: Omit<ThreadProps, "me"> & { reply?: Message; clear: () => void }) {
+  return (
+    <>
+      {reply && (
+        <div className="reply-bar">
+          <Icon name="reply" />
+          <span className="truncate">{reply.text}</span>
+          <button type="button" aria-label="لغو پاسخ" onClick={clear}>
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
+      <Composer
+        room={room.id}
+        disabled={!live.online}
+        send={(text, attachmentId) => {
+          live.send({
+            text,
+            replyId: reply?.id,
+            attachmentId,
+            clientId: crypto.randomUUID(),
+            conversationId: room.id,
+          });
+          clear();
+        }}
+      />
     </>
   );
 }

@@ -54,6 +54,14 @@ CREATE INDEX timeline ON messages(conversation_id,id DESC);
 ALTER TABLE messages ADD COLUMN searchable text GENERATED ALWAYS AS (lower(translate(body,'يك','یک'))) STORED;
 CREATE INDEX message_search ON messages USING gin(searchable gin_trgm_ops);
 `,
+  `CREATE TABLE attachments (
+ id uuid PRIMARY KEY, owner_id text NOT NULL, conversation_id uuid NOT NULL, mime text NOT NULL,
+ bytes bigint NOT NULL, created_at timestamptz NOT NULL DEFAULT now(),
+ FOREIGN KEY (conversation_id,owner_id) REFERENCES members(conversation_id,user_id)
+);
+ALTER TABLE messages ADD COLUMN attachment_id uuid UNIQUE REFERENCES attachments(id);
+CREATE INDEX unclaimed_files ON attachments(created_at);
+`,
 ];
 
 export async function migrate(db: Database) {

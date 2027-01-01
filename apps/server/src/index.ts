@@ -1,3 +1,4 @@
+import { scheduleCleanup } from "./media.ts";
 import { chat } from "./chat.ts";
 import { realtime } from "./realtime.ts";
 import { Server } from "node:http";
@@ -9,6 +10,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { healthy, initialize } from "./services.ts";
 
 await initialize();
+scheduleCleanup();
 const app = new Hono();
 app.use(secureHeaders());
 app.use("/api/*", async (c, next) => {

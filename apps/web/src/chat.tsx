@@ -1,3 +1,4 @@
+import { Upload } from "./attachments.tsx";
 import { EmojiButton } from "./emoji.tsx";
 import type { Profile } from "@mili/shared";
 import { useRef, useState, type ReactNode } from "react";
@@ -96,7 +97,15 @@ export function Search({
     </div>
   );
 }
-export function Composer({ send, disabled }: { send: (text: string) => void; disabled: boolean }) {
+export function Composer({
+  room,
+  send,
+  disabled,
+}: {
+  room: string;
+  send: (text: string, attachmentId?: string) => void;
+  disabled: boolean;
+}) {
   const [text, setText] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
   function submit() {
@@ -106,6 +115,7 @@ export function Composer({ send, disabled }: { send: (text: string) => void; dis
   }
   return (
     <div className="compose">
+      <Upload room={room} disabled={disabled} send={send} />
       <EmojiButton
         insert={(emoji) => {
           const el = area.current;
