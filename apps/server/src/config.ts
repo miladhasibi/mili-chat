@@ -40,5 +40,6 @@ export const bucket = "mili-private";
 export const limits = {
   image: config.MAX_IMAGE_MB * 1024 * 1024,
   video: config.MAX_VIDEO_MB * 1024 * 1024,
+  voice: Math.max(1048576, config.MAX_VOICE_SECONDS * 65536),
   voiceSeconds: config.MAX_VOICE_SECONDS,
 };

@@ -65,5 +65,6 @@ export function normalize(text: string) {
 export interface Limits {
   image: number;
   video: number;
+  voice: number;
   voiceSeconds: number;
 }

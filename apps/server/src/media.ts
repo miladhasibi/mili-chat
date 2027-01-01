@@ -1,3 +1,4 @@
+import { voice } from "./voice.ts";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,6 +24,7 @@ const remove = (id: string) => storage.send(new DeleteObjectCommand({ Bucket: bu
 
 async function validate(path: string, kind: string) {
   const type = await fileTypeFromFile(path);
+  if (kind === "voice" && type) return voice(path, type.mime);
   const allowed = kind === "image" ? images : videos;
   if (!type || !allowed.has(type.mime)) return null;
   return { path, mime: type.mime };
@@ -57,7 +59,7 @@ media.post("/:room", async (c) => {
   if (!(await isMember(room, owner))) return c.notFound();
   const kind = c.req.query("kind");
   const input = c.req.raw.body;
-  if (!input || !v.is(v.picklist(["image", "video"]), kind))
+  if (!input || !v.is(v.picklist(["image", "video", "voice"]), kind))
     return c.json({ error: "invalid" }, 400);
   const max = limits[kind];
   if (Number(c.req.header("content-length")) > max) return c.json({ error: "size" }, 413);

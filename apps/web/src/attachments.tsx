@@ -1,3 +1,4 @@
+import { Recorder } from "./recorder.tsx";
 /* oxlint-disable jsx-a11y/media-has-caption -- Private user recordings do not include caption tracks. */
 import type { Limits, Message } from "@mili/shared";
 import { useQuery } from "@tanstack/react-query";
@@ -7,6 +8,8 @@ import { Icon } from "./icons.tsx";
 
 export function Attachment({ msg }: { msg: Message }) {
   const url = `/api/attachments/${msg.attachmentId}`;
+  if (msg.mime?.startsWith("audio/"))
+    return <audio controls preload="metadata" src={url} aria-label="پیام صوتی" />;
   if (msg.mime?.startsWith("video/"))
     return <video playsInline controls preload="metadata" src={url} aria-label="ویدیو" />;
   return (
@@ -31,7 +34,7 @@ export function Upload({ room, disabled, send }: Props) {
     queryKey: ["limits"],
     queryFn: () => api<Limits>("attachments/limits"),
   });
-  const kind = file?.type.startsWith("image/") ? "image" : "video";
+  const kind = fileKind(file);
   useEffect(() => {
     if (!file) return;
     const url = URL.createObjectURL(file);
@@ -61,6 +64,7 @@ export function Upload({ room, disabled, send }: Props) {
     request.current = null;
     setProgress(undefined);
     setFile(undefined);
+    setPreview("");
     setError("");
   }
   function submit() {
@@ -90,7 +94,7 @@ export function Upload({ room, disabled, send }: Props) {
         fail();
         return;
       }
-      send(kind === "image" ? "تصویر" : "ویدیو", result.id);
+      send(labels[kind], result.id);
       cancel();
     };
     xhr.send(file);
@@ -115,13 +119,16 @@ export function Upload({ room, disabled, send }: Props) {
       >
         <Icon name="paperclip" />
       </button>
+      {limits.data && (
+        <Recorder
+          limit={limits.data.voiceSeconds}
+          ready={setFile}
+          disabled={disabled || Boolean(file)}
+        />
+      )}
       {file && (
         <div className="preview">
-          {kind === "image" ? (
-            <img src={preview} alt="پیش‌نمایش" />
-          ) : (
-            <video controls playsInline src={preview} />
-          )}
+          <Preview kind={kind} url={preview} />
           <small dir="auto" className="truncate">
             {file.name}
           </small>
@@ -144,4 +151,16 @@ export function Upload({ room, disabled, send }: Props) {
       )}
     </>
   );
+}
+
+const labels = { image: "تصویر", video: "ویدیو", voice: "پیام صوتی" };
+function fileKind(file?: File) {
+  if (file?.type.startsWith("image/")) return "image";
+  return file?.type.startsWith("audio/") ? "voice" : "video";
+}
+function Preview({ kind, url }: { kind: keyof typeof labels; url: string }) {
+  if (!url) return null;
+  if (kind === "image") return <img src={url} alt="پیش‌نمایش" />;
+  if (kind === "voice") return <audio controls src={url} aria-label="پیش‌نمایش ویس" />;
+  return <video controls playsInline src={url} />;
 }

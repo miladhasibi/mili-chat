@@ -394,3 +394,26 @@ mark {
 .timeline > * {
   flex-shrink: 0;
 }
+.recording {
+  position: absolute;
+  inset: 0;
+  background: white;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  border-radius: 22px;
+}
+audio {
+  max-width: 100%;
+  width: min(280px, 58vw);
+}
+@media (max-width: 410px) {
+  .compose .icon {
+    width: 32px;
+  }
+  .compose textarea::placeholder {
+    font-size: 13px;
+  }
+}
