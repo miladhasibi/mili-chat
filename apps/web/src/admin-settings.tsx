@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import type { StorageOverview, MediaSettings } from "@mili/shared";
 import { api, client } from "./api.ts";
 import { size, format } from "./admin-format.ts";
+import { PasswordField } from "./password-field.tsx";
 
 const fields = [
   ["imageMB", "هر تصویر", "مگابایت"],
@@ -126,6 +127,7 @@ export function StorageSettings() {
 }
 
 export function AdminPassword({ email }: { email: string }) {
+  const [formKey, setFormKey] = useState(0);
   const change = useMutation({
     gcTime: 0,
     mutationFn: async (form: HTMLFormElement) => {
@@ -138,14 +140,15 @@ export function AdminPassword({ email }: { email: string }) {
       }).catch(() => {
         throw new Error("تغییر رمز انجام نشد. رمز فعلی و اتصال را بررسی کنید.");
       });
-      form.reset();
     },
+    onSuccess: () => setFormKey((previous) => previous + 1),
   });
   return (
     <div className="admin-card">
       <h2>تغییر رمز مدیر</h2>
       <p>رمز جدید باید حداقل ۱۲ نویسه داشته باشد. سایر نشست‌های مدیریت بسته می‌شوند.</p>
       <form
+        key={formKey}
         className="admin-stack"
         onSubmit={(event) => {
           event.preventDefault();
@@ -156,41 +159,19 @@ export function AdminPassword({ email }: { email: string }) {
           ایمیل مدیر
           <input dir="ltr" type="email" autoComplete="username" value={email} readOnly />
         </label>
-        <label>
-          رمز فعلی
-          <input
-            dir="ltr"
-            type="password"
-            autoComplete="current-password"
-            name="currentPassword"
-            required
-            maxLength={128}
-          />
-        </label>
-        <label>
-          رمز جدید مدیر
-          <input
-            dir="ltr"
-            type="password"
-            autoComplete="new-password"
-            name="newPassword"
-            required
-            minLength={12}
-            maxLength={128}
-          />
-        </label>
-        <label>
-          تکرار رمز جدید
-          <input
-            dir="ltr"
-            type="password"
-            autoComplete="new-password"
-            name="repeat"
-            required
-            minLength={12}
-            maxLength={128}
-          />
-        </label>
+        <PasswordField label="رمز فعلی" name="currentPassword" autoComplete="current-password" />
+        <PasswordField
+          label="رمز جدید مدیر"
+          name="newPassword"
+          autoComplete="new-password"
+          minLength={12}
+        />
+        <PasswordField
+          label="تکرار رمز جدید"
+          name="repeat"
+          autoComplete="new-password"
+          minLength={12}
+        />
         <div>
           <button type="submit" className="primary" disabled={change.isPending}>
             تغییر رمز مدیر

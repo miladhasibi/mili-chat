@@ -86,6 +86,26 @@ test("expired invitations cannot be redeemed", async ({ request }) => {
   expect(result.status()).toBe(400);
 });
 
+function testPasswordToggle(path: string) {
+  test(`show and hide the entered password on ${path}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 680 });
+    await page.goto(path);
+    const field = page.getByLabel("رمز عبور", { exact: true });
+    await expect(field).toHaveAttribute("type", "password");
+    await field.fill(password);
+    await page.getByRole("button", { name: "نمایش رمز عبور" }).click();
+    await expect(field).toHaveAttribute("type", "text");
+    await expect(field).toHaveValue(password);
+    await page.getByRole("button", { name: "پنهان کردن رمز عبور" }).press("Space");
+    await expect(field).toHaveAttribute("type", "password");
+    await expect(field).toHaveValue(password);
+    expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320);
+  });
+}
+testPasswordToggle("/");
+testPasswordToggle("/admin");
+testPasswordToggle("/invite/example");
+
 test("theme follows the system until overridden and persists across pages", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 });
   await page.emulateMedia({ colorScheme: "light" });

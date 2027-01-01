@@ -5,6 +5,7 @@ import { api, client } from "./api.ts";
 import { Avatar, Search } from "./chat.tsx";
 import { VirtualList } from "./virtual-list.tsx";
 import { Icon } from "./icons.tsx";
+import { PasswordField } from "./password-field.tsx";
 import { format, size } from "./admin-format.ts";
 
 const actions = {
@@ -82,30 +83,18 @@ function Manage({ user, close }: { user: ManagedUser; close: (notice?: string) =
           <p>{description[action]}</p>
           {action === "password" && (
             <>
-              <label>
-                رمز جدید
-                <input
-                  name="password"
-                  dir="ltr"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={8}
-                  maxLength={128}
-                  required
-                />
-              </label>
-              <label>
-                تکرار رمز جدید
-                <input
-                  name="repeat"
-                  dir="ltr"
-                  type="password"
-                  autoComplete="new-password"
-                  minLength={8}
-                  maxLength={128}
-                  required
-                />
-              </label>
+              <PasswordField
+                label="رمز جدید"
+                name="password"
+                autoComplete="new-password"
+                minLength={8}
+              />
+              <PasswordField
+                label="تکرار رمز جدید"
+                name="repeat"
+                autoComplete="new-password"
+                minLength={8}
+              />
             </>
           )}
           {mutation.isError && <p role="alert">{mutation.error.message}</p>}

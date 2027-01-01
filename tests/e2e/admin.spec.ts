@@ -84,6 +84,10 @@ test("administrators invite themselves as independent chat users and manage thei
   const updated = "changed-chat-password";
   await page.locator("[name=password]").fill(updated);
   await page.locator("[name=repeat]").fill(updated);
+  await button(page, "نمایش تکرار رمز جدید").click();
+  await expect(page.locator("[name=repeat]")).toHaveAttribute("type", "text");
+  await expect(page.locator("[name=password]")).toHaveAttribute("type", "password");
+  await button(page, "پنهان کردن تکرار رمز جدید").click();
   await button(page, "تأیید").click();
   await expect(user.locator("[name=email]")).toBeVisible();
   const signIn = (pass: string) =>
@@ -120,8 +124,14 @@ test("administrators invite themselves as independent chat users and manage thei
   const next = "new-password-for-management";
   await page.locator("[name=newPassword]").fill(next);
   await page.locator("[name=repeat]").fill(next);
+  await button(page, "نمایش رمز جدید مدیر").click();
+  await expect(page.locator("[name=newPassword]")).toHaveAttribute("type", "text");
+  await expect(page.locator("[name=currentPassword]")).toHaveAttribute("type", "password");
+  await expect(page.locator("[name=repeat]")).toHaveAttribute("type", "password");
   await button(page, "تغییر رمز مدیر").click();
   await expect(page.getByText("رمز مدیریت تغییر کرد.")).toBeVisible();
+  await expect(page.locator("[name=newPassword]")).toHaveValue("");
+  await expect(page.locator("[name=newPassword]")).toHaveAttribute("type", "password");
   await button(page, "خروج از مدیریت").click();
   await expect(page.getByText("ورود مدیر")).toBeVisible();
   await login(page, email, next);

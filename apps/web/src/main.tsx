@@ -1,6 +1,7 @@
 import { Update } from "./update.tsx";
 import { Inbox } from "./inbox.tsx";
 import { Brand } from "./brand.tsx";
+import { PasswordField } from "./password-field.tsx";
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider, useQuery, useMutation } from "@tanstack/react-query";
@@ -79,19 +80,13 @@ export function Login({ token, management }: { token?: string; management?: bool
             required
           />
         </label>
-        <label>
-          رمز عبور
-          <input
-            type="password"
-            dir="ltr"
-            name="password"
-            minLength={8}
-            maxLength={128}
-            autoComplete={token ? "new-password" : "current-password"}
-            placeholder="••••••••"
-            required
-          />
-        </label>
+        <PasswordField
+          label="رمز عبور"
+          name="password"
+          minLength={8}
+          autoComplete={token ? "new-password" : "current-password"}
+          placeholder="••••••••"
+        />
         {login.isError && (
           <span role="alert">
             {token
