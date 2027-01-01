@@ -15,7 +15,23 @@ export function connect(host: string, password: string) {
 }
 
 export type Database = ReturnType<typeof connect>;
-const migrations: string[] = ["CREATE EXTENSION IF NOT EXISTS pg_trgm"];
+const migrations: string[] = [
+  "CREATE EXTENSION IF NOT EXISTS pg_trgm",
+  `CREATE TABLE users (
+ id text PRIMARY KEY, name text NOT NULL UNIQUE, email text NOT NULL UNIQUE, email_verified boolean NOT NULL DEFAULT false, image text, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL
+);
+CREATE TABLE sessions (
+ id text PRIMARY KEY, user_id text NOT NULL REFERENCES users ON DELETE CASCADE, token text NOT NULL UNIQUE, expires_at timestamptz NOT NULL, ip_address text, user_agent text, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL
+);
+CREATE INDEX session_owner ON sessions(user_id);
+CREATE TABLE accounts (
+ id text PRIMARY KEY, user_id text NOT NULL REFERENCES users ON DELETE CASCADE, provider_id text NOT NULL, account_id text NOT NULL, password text, scope text, access_token text, refresh_token text, id_token text, access_token_expires_at timestamptz, refresh_token_expires_at timestamptz, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL, UNIQUE(provider_id,account_id)
+);
+CREATE INDEX account_owner ON accounts(user_id);
+CREATE TABLE verifications (id text PRIMARY KEY, identifier text NOT NULL, value text NOT NULL, expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL);
+CREATE TABLE invitations (email text PRIMARY KEY, digest text UNIQUE NOT NULL, expires_at timestamptz NOT NULL);
+`,
+];
 
 export async function migrate(db: Database) {
   await db.transaction(async (tx) => {
@@ -34,3 +50,4 @@ export async function migrate(db: Database) {
     }
   });
 }
+export * as schema from "./auth-tables.ts";

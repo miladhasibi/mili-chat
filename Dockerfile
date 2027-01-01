@@ -13,7 +13,7 @@ RUN pnpm -r run build && pnpm --filter @mili/server deploy --legacy --prod /out
 FROM node:24-alpine
 WORKDIR /app
 ENV NODE_ENV=production
-RUN apk add --no-cache ffmpeg
+RUN --mount=type=cache,target=/var/cache/apk apk add --cache-dir /var/cache/apk --cache-packages --cache-predownload ffmpeg
 COPY --from=build /workspace/apps/server/package.json ./
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /workspace/apps/server/dist ./dist

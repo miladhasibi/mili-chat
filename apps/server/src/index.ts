@@ -1,3 +1,4 @@
+import { access } from "./auth.ts";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
@@ -20,6 +21,7 @@ app.get("/api/health", async (c) => {
     return c.json({ ok: false }, 503);
   }
 });
+app.route("/api", access);
 app.all("/api/*", (c) => c.notFound());
 app.use("*", serveStatic({ root: "./public" }));
 app.get("*", serveStatic({ path: "./public/index.html" }));
