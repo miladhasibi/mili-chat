@@ -86,7 +86,9 @@ export function EmojiButton({ insert }: { insert: (emoji: string) => void }) {
       if (e.target instanceof Node && !panel.current?.contains(e.target)) setVisible(false);
     }
     function escape(e: KeyboardEvent) {
-      if (e.key === "Escape") setVisible(false);
+      if (e.key !== "Escape" || e.isComposing) return;
+      e.preventDefault();
+      setVisible(false);
     }
     document.addEventListener("pointerdown", dismiss);
     document.addEventListener("keydown", escape);

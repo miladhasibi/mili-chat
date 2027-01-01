@@ -44,6 +44,23 @@ export function Inbox({ me, current }: { me: Profile; current?: string }) {
     },
     [current, navigate],
   );
+  useEffect(() => {
+    if (!current) return;
+    function exitChat(event: KeyboardEvent) {
+      if (
+        event.key !== "Escape" ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.repeat ||
+        document.fullscreenElement ||
+        document.querySelector("dialog[open]")
+      )
+        return;
+      open(null);
+    }
+    window.addEventListener("keydown", exitChat);
+    return () => window.removeEventListener("keydown", exitChat);
+  }, [current, open]);
   const chats = useConversations();
   const conversations = useMemo(
     () => chats.data?.pages.flatMap((page) => page.conversations) ?? [],
@@ -501,11 +518,12 @@ function ThreadHeader({ room, open, otherUnread }: { room: Conversation } & Navi
         )}
         <button
           type="button"
-          aria-label="جست‌وجو در گفت‌وگو"
+          aria-label={find ? "بستن جست‌وجو" : "جست‌وجو در گفت‌وگو"}
+          aria-expanded={find}
           className="icon"
           onClick={() => setFind(!find)}
         >
-          <Icon name="search" />
+          <Icon name={find ? "close" : "search"} />
         </button>
       </header>
       {find && (

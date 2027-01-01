@@ -216,6 +216,9 @@ test("unread messages, live receipts and persistent chat routes", async ({ brows
   await expect(reader.locator(".bubble").last()).not.toBeInViewport();
   await reader.getByRole("button", { name: "رفتن به اولین پیام خوانده‌نشده" }).click();
   await expect(page.getByTitle("دیده شده")).toHaveCount(6);
+  await page.locator("textarea").press("Escape");
+  await expect(page).toHaveURL(`${origin}/`);
+  await expect(page.locator(".empty")).toBeVisible();
   await reader.close();
 });
 
@@ -263,11 +266,17 @@ test("private chat, reply, media, offline recovery and search", async ({ browser
   expect(
     await (await outsider.request.get(`/api/search?q=${encodeURIComponent("كتاب")}`)).json(),
   ).toEqual([]);
-  await page.getByRole("button", { name: "جست‌وجو در گفت‌وگو" }).click();
+  const search = page.getByRole("button", { name: "جست‌وجو در گفت‌وگو", expanded: false });
+  await search.click();
+  await expect(page.locator(".finder")).toBeVisible();
+  await page.getByRole("button", { name: "بستن جست‌وجو", expanded: true }).click();
+  await expect(page.locator(".finder")).toHaveCount(0);
+  await search.click();
   await page.getByPlaceholder("جست‌وجو در این چت").fill("كتاب");
   await expect(page.locator(".finder .results mark").first()).toHaveText("کتاب");
   await page.locator(".finder .contact").first().click();
   await expect(page.locator(".finder")).toHaveCount(0);
+  await expect(search).toBeVisible();
   const forged = await page.request.post(`/api/attachments/${hit.conversationId}?kind=image`, {
     headers: { origin, "content-type": "image/png" },
     data: Buffer.from("not an image"),
@@ -387,6 +396,11 @@ test("edits and both deletion scopes respect visibility, quotes and receipts", a
   expect((await post(reader, { action: "delete", scope: "everyone" })).status()).toBe(404);
   expect((await post(page, { action: "edit", text: "   " })).status()).toBe(400);
   const options = (who: Page) => who.getByRole("button", { name: "گزینه‌های پیام" }).first().click();
+  await options(page);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(`${origin}/chat/${room}`);
   await options(page);
   await page.getByRole("button", { name: "ویرایش پیام" }).click();
   const editor = page.getByRole("dialog").locator("textarea");
