@@ -27,3 +27,29 @@ export interface Profile {
   id: string;
   name: string;
 }
+export const pageSize = 40;
+export const uuidSchema = v.pipe(v.string(), v.uuid());
+export const outgoingSchema = v.object({
+  conversationId: uuidSchema,
+  clientId: uuidSchema,
+  text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(4000)),
+});
+export type Outgoing = v.InferOutput<typeof outgoingSchema>;
+export interface Message extends Outgoing {
+  id: number;
+  senderId: string;
+  sentAt: string;
+}
+export interface Conversation {
+  id: string;
+  peer: Profile;
+  lastText: string | null;
+  lastAt: string | null;
+}
+export interface Events {
+  "message:created": (message: Message) => void;
+  "conversations:changed": () => void;
+}
+export interface Commands {
+  "message:send": (message: Outgoing, ack: (message: Message | null) => void) => void;
+}

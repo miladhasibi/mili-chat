@@ -1,3 +1,6 @@
+import { chat } from "./chat.ts";
+import { realtime } from "./realtime.ts";
+import { Server } from "node:http";
 import { access } from "./auth.ts";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
@@ -22,7 +25,9 @@ app.get("/api/health", async (c) => {
   }
 });
 app.route("/api", access);
+app.route("/api", chat);
 app.all("/api/*", (c) => c.notFound());
 app.use("*", serveStatic({ root: "./public" }));
 app.get("*", serveStatic({ path: "./public/index.html" }));
-serve({ fetch: app.fetch, port: 3000 });
+const server = serve({ fetch: app.fetch, port: 3000 });
+if (server instanceof Server) realtime(server);

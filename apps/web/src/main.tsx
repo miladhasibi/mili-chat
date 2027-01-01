@@ -1,4 +1,4 @@
-import { Chat } from "./chat.tsx";
+import { Inbox } from "./inbox.tsx";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider, useQuery, useMutation } from "@tanstack/react-query";
 import {
@@ -121,7 +121,7 @@ export function Home() {
       </main>
     );
   if (!session.data) return <Login />;
-  return <Chat me={session.data} />;
+  return <Inbox me={session.data} />;
 }
 const rootRoute = createRootRoute({ component: Outlet });
 const inviteRoute = createRoute({

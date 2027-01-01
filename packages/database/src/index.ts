@@ -31,6 +31,25 @@ CREATE INDEX account_owner ON accounts(user_id);
 CREATE TABLE verifications (id text PRIMARY KEY, identifier text NOT NULL, value text NOT NULL, expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL);
 CREATE TABLE invitations (email text PRIMARY KEY, digest text UNIQUE NOT NULL, expires_at timestamptz NOT NULL);
 `,
+  `CREATE TABLE conversations (
+ id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+ pair text UNIQUE,
+ created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE members (
+ conversation_id uuid REFERENCES conversations ON DELETE CASCADE,
+ user_id text REFERENCES users ON DELETE CASCADE,
+ PRIMARY KEY(conversation_id,user_id)
+);
+CREATE INDEX member_list ON members(user_id);
+CREATE TABLE messages (
+ id serial PRIMARY KEY, client_id uuid NOT NULL, conversation_id uuid NOT NULL, sender_id text NOT NULL,
+ body text NOT NULL CHECK (char_length(body) <= 4000), sent_at timestamptz NOT NULL DEFAULT now(),
+ FOREIGN KEY (conversation_id,sender_id) REFERENCES members(conversation_id,user_id),
+ UNIQUE(sender_id, client_id)
+);
+CREATE INDEX timeline ON messages(conversation_id,id DESC);
+`,
 ];
 
 export async function migrate(db: Database) {

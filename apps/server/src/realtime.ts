@@ -1,0 +1,64 @@
+import type { Server as HttpServer } from "node:http";
+import { type Events, type Commands, outgoingSchema } from "@mili/shared";
+import { Server } from "socket.io";
+import * as v from "valibot";
+import { identity, revoked } from "./auth.ts";
+import { save } from "./chat.ts";
+import { config } from "./config.ts";
+
+export function realtime(server: HttpServer) {
+  const io = new Server<Commands, Events, Record<string, never>, { id: string }>(server, {
+    maxHttpBufferSize: 32_768,
+    serveClient: false,
+    allowRequest: (req, done) => done(null, req.headers.origin === config.APP_ORIGIN),
+  });
+  io.use((socket, next) => {
+    void identity(new Headers({ cookie: socket.handshake.headers.cookie ?? "" }))
+      .then((active) => {
+        if (!active) return next(new Error("unauthorized"));
+        socket.data.id = active.id;
+        return next();
+      })
+      .catch(() => next(new Error("service unavailable")));
+  });
+  revoked.on("user", (id: string) => io.in(id).disconnectSockets(true));
+  io.on("connection", (socket) => {
+    const user = socket.data.id;
+    const headers = new Headers({ cookie: socket.handshake.headers.cookie ?? "" });
+    void socket.join(user);
+    const valid = async () => (await identity(headers))?.id === user;
+    const timer = setInterval(() => {
+      void valid()
+        .then((ok) => {
+          if (!ok) socket.disconnect(true);
+        })
+        .catch(() => socket.disconnect(true));
+    }, 30_000);
+    socket.on("disconnect", () => clearInterval(timer));
+    let windowStart = Date.now();
+    let count = 0;
+    socket.on("message:send", async (data, ack) => {
+      if (typeof ack !== "function") return;
+      if (Date.now() - windowStart > 10000) {
+        windowStart = Date.now();
+        count = 0;
+      }
+      count += 1;
+      const input = v.safeParse(outgoingSchema, data);
+      if (!input.success || count > 40) return ack(null);
+      try {
+        if (!(await valid())) {
+          socket.disconnect(true);
+          return;
+        }
+        const result = await save(user, input.output);
+        if (!result) return ack(null);
+        if (result.users.length) io.to(result.users).emit("message:created", result.message);
+        return ack(result.message);
+      } catch (error) {
+        console.error("Delivery failed", error instanceof Error ? error.name : "unknown");
+        return ack(null);
+      }
+    });
+  });
+}

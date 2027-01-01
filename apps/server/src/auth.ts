@@ -1,3 +1,5 @@
+import { EventEmitter } from "node:events";
+
 import { schema } from "@mili/database";
 import { credentialsSchema, inviteSchema, type Profile } from "@mili/shared";
 import { betterAuth } from "better-auth";
@@ -9,6 +11,7 @@ import { config } from "./config.ts";
 import { digest } from "./invites.ts";
 import { db } from "./services.ts";
 
+export const revoked = new EventEmitter();
 type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
 function createAuth(connection: typeof db | Transaction) {
   return betterAuth({
@@ -56,7 +59,12 @@ access.post("/auth/sign-in/email", async (c) => {
     }),
   );
 });
-access.post("/auth/sign-out", (c) => auth.handler(c.req.raw));
+access.post("/auth/sign-out", async (c) => {
+  const current = await identity(c.req.raw.headers);
+  const result = await auth.handler(c.req.raw);
+  if (current && result.ok) revoked.emit("user", current.id);
+  return result;
+});
 access.post("/invitations/accept", async (c) => {
   const data = v.safeParse(inviteSchema, await c.req.json<unknown>().catch(() => null));
   if (!data.success) return c.json({ error: "invalid" }, 400);

@@ -136,12 +136,3 @@ export function Composer({ send, disabled }: { send: (text: string) => void; dis
     </div>
   );
 }
-export function Chat({ me }: { me: Profile }) {
-  return (
-    <Layout
-      me={me}
-      offline={!navigator.onLine}
-      sidebar={<div className="notice">هنوز گفت‌وگویی ندارید.</div>}
-    />
-  );
-}

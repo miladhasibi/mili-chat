@@ -1,0 +1,108 @@
+import {
+  type Conversation,
+  type Profile,
+  type Message,
+  type Outgoing,
+  uuidSchema,
+  pageSize,
+} from "@mili/shared";
+import { sql, type SQL } from "drizzle-orm";
+import { Hono } from "hono";
+import * as v from "valibot";
+import { identity, type Env } from "./auth.ts";
+import { db } from "./services.ts";
+
+export const chat = new Hono<Env>();
+chat.use("*", async (c, next) => {
+  const user = await identity(c.req.raw.headers);
+  if (!user) return c.json({ error: "unauthorized" }, 401);
+  c.set("user", user);
+  return next();
+});
+
+chat.get("/users", async (c) => {
+  const q = c.req.query("q")?.trim().toLowerCase();
+  if (!q || !/^[0-9_a-z]{1,32}$/u.test(q)) return c.json([]);
+  const results = await db.execute<Profile & Record<string, unknown>>(
+    sql`SELECT id,name FROM users WHERE id<>${c.get("user").id} AND strpos(name,${q})>0 ORDER BY name LIMIT 20`,
+  );
+  return c.json(results.rows);
+});
+chat.get("/conversations", async (c) => {
+  const me = c.get("user").id;
+  const list = await db.execute<Conversation & Record<string, unknown>>(sql`
+ SELECT mine.conversation_id AS id,json_build_object('id',u.id,'name',u.name) AS peer,
+ m.body AS "lastText",m.sent_at AS "lastAt"
+ FROM members mine JOIN members other ON other.conversation_id=mine.conversation_id AND other.user_id<>mine.user_id
+ JOIN users u ON u.id=other.user_id
+ LEFT JOIN LATERAL (SELECT body,sent_at FROM messages WHERE conversation_id=mine.conversation_id ORDER BY id DESC LIMIT 1) m ON true
+ WHERE mine.user_id=${me} ORDER BY m.sent_at DESC NULLS LAST,u.name`);
+  return c.json(list.rows);
+});
+chat.post("/conversations", async (c) => {
+  const me = c.get("user").id;
+  const result = v.safeParse(
+    v.object({ userId: v.pipe(v.string(), v.minLength(1), v.maxLength(128)) }),
+    await c.req.json<unknown>().catch(() => null),
+  );
+  if (!result.success || me === result.output.userId) return c.json({ error: "invalid" }, 400);
+  const peer = result.output.userId;
+  const id = await db.transaction(async (tx) => {
+    const pair = JSON.stringify([me, peer].sort());
+    const created = await tx.execute<{ id: string }>(sql`INSERT INTO conversations(pair)
+ SELECT ${pair} WHERE EXISTS(SELECT 1 FROM users WHERE id=${peer})
+ ON CONFLICT(pair) DO UPDATE SET pair=excluded.pair RETURNING id`);
+    const conversationId = created.rows[0]?.id;
+    if (conversationId)
+      await tx.execute(
+        sql`INSERT INTO members VALUES(${conversationId},${me}),(${conversationId},${peer}) ON CONFLICT DO NOTHING`,
+      );
+    return conversationId;
+  });
+  if (!id) return c.notFound();
+  return c.json({ id });
+});
+
+export async function isMember(id: string, user: string) {
+  if (!v.is(uuidSchema, id)) return false;
+  return (
+    (await db.execute(sql`SELECT 1 FROM members WHERE conversation_id=${id} AND user_id=${user}`))
+      .rowCount === 1
+  );
+}
+const columns = sql`m.id, m.sent_at as "sentAt",m.client_id as "clientId", m.conversation_id as "conversationId",m.body as text,m.sender_id as "senderId"`;
+const queryMessages = async (where: SQL, ascending = false) => {
+  const data = await db.execute<Message & Record<string, unknown>>(
+    sql`SELECT ${columns} FROM messages m WHERE ${where} ORDER BY m.id ${ascending ? sql`ASC` : sql`DESC`} LIMIT ${pageSize}`,
+  );
+  return data.rows;
+};
+chat.get("/conversations/:id/messages", async (c) => {
+  const id = c.req.param("id");
+  if (!(await isMember(id, c.get("user").id))) return c.notFound();
+  const { before, after } = c.req.query();
+  const cursor = Number(before ?? after ?? 0);
+  if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor > 2147483647)
+    return c.json({ error: "cursor" }, 400);
+  const bounds = after ? sql`AND m.id>${cursor}` : before ? sql`AND m.id<${cursor}` : sql.empty();
+  return c.json(await queryMessages(sql`m.conversation_id=${id} ${bounds}`, Boolean(after)));
+});
+export async function save(sender: string, input: Outgoing) {
+  const { conversationId, clientId, text } = input;
+  if (!(await isMember(conversationId, sender))) return null;
+  const inserted = await db.execute(
+    sql`INSERT INTO messages(client_id,conversation_id,sender_id,body) VALUES(${clientId},${conversationId},${sender},${text}) ON CONFLICT(sender_id,client_id) DO NOTHING`,
+  );
+  const [message] = await queryMessages(
+    sql`m.sender_id=${sender} AND m.client_id=${clientId} AND m.conversation_id=${conversationId}`,
+  );
+  if (!message) return null;
+  const users = inserted.rowCount
+    ? (
+        await db.execute<{ user_id: string }>(
+          sql`SELECT user_id FROM members WHERE conversation_id=${conversationId}`,
+        )
+      ).rows
+    : [];
+  return { message, users: users.map((u) => u.user_id) };
+}
