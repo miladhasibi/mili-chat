@@ -1,47 +1,15 @@
-import type { Commands, Events, Message, Outgoing, Receipt } from "@mili/shared";
-import { pageSize } from "@mili/shared";
+import type { Commands, Events, Message, Outgoing } from "@mili/shared";
+import { markSeen, receiveMessage, changeMessage } from "./history.ts";
 import { useEffect, useEffectEvent, useState, useMemo } from "react";
 import { io, type Socket } from "socket.io-client";
-import { api, client } from "./api.ts";
+import { refreshConversation } from "./conversations.ts";
+import { client } from "./api.ts";
 
 interface Pending {
   payload: Outgoing;
   failed: boolean;
 }
 type Connection = Socket<Events, Commands>;
-const key = (id: string) => ["messages", id];
-export function merge(id: string, items: Message[]) {
-  client.setQueryData<Message[]>(key(id), (old) => {
-    const map = new Map((old ?? []).map((item) => [item.id, item]));
-    // An older history response or send acknowledgement can race a live receipt.
-    for (const msg of items) {
-      if (!map.get(msg.id)?.seen) map.set(msg.id, msg);
-    }
-    return [...map.values()].sort((a, b) => a.id - b.id);
-  });
-}
-export function markSeen({ conversationId, messageIds }: Receipt) {
-  const ids = new Set(messageIds);
-  client.setQueryData<Message[]>(key(conversationId), (rows) =>
-    rows?.map((row) => (ids.has(row.id) ? { ...row, seen: true } : row)),
-  );
-}
-export function history(id: string, cursor = "") {
-  return api<Message[]>(`conversations/${id}/messages${cursor}`);
-}
-export async function sync(
-  id: string,
-  latest = client.getQueryData<Message[]>(key(id))?.at(-1)?.id,
-) {
-  if (latest === undefined) {
-    merge(id, await history(id));
-    return;
-  }
-  const newer = await history(id, `?after=${latest}`);
-  merge(id, newer);
-  if (newer.length === pageSize) await sync(id, newer.at(-1)?.id);
-}
-
 export function useLive(me: string, current?: string) {
   const socket = useMemo<Connection>(
     () => io({ autoConnect: false, transports: ["websocket"] }),
@@ -56,20 +24,9 @@ export function useLive(me: string, current?: string) {
     return () => clearTimeout(timer);
   }, [incoming]);
   const receive = useEffectEvent((msg: Message) => {
-    if (msg.conversationId === current || client.getQueryData(key(msg.conversationId)))
-      merge(msg.conversationId, [msg]);
+    receiveMessage(msg);
     if (msg.senderId !== me && msg.conversationId !== current) setIncoming(msg);
-    void client.invalidateQueries({ queryKey: ["conversations"] });
-  });
-  const catchUp = useEffectEvent(() => {
-    // Receipts for existing messages may have arrived while disconnected.
-    client.removeQueries({ queryKey: ["messages"], type: "inactive" });
-    if (!current) return;
-    const rows = client.getQueryData<Message[]>(key(current));
-    const first = rows?.find((row) => !row.seen);
-    void sync(current, first ? first.id - 1 : undefined).catch(() =>
-      client.invalidateQueries({ queryKey: key(current) }),
-    );
+    void refreshConversation(msg.conversationId);
   });
   useEffect(() => {
     const disconnect = () => setOnline(false);
@@ -86,14 +43,19 @@ export function useLive(me: string, current?: string) {
       setOnline(true);
       void client.invalidateQueries({ queryKey: ["conversations"] });
       void client.invalidateQueries({ queryKey: ["limits"] });
-      catchUp();
+      // Changes to older messages and receipts can arrive during an outage.
+      for (const queryKey of [["messages"], ["search"]]) {
+        client.removeQueries({ queryKey, type: "inactive" });
+        void client.invalidateQueries({ queryKey });
+      }
     }
     socket
       .on("connect", connected)
       .on("message:created", (msg) => receive(msg))
+      .on("message:changed", changeMessage)
       .on("message:read", (receipt) => {
         markSeen(receipt);
-        void client.invalidateQueries({ queryKey: ["conversations"] });
+        void refreshConversation(receipt.conversationId);
       })
       .on("limits:changed", () => void client.invalidateQueries({ queryKey: ["limits"] }))
       .on("disconnect", (reason) => {
@@ -126,7 +88,7 @@ export function useLive(me: string, current?: string) {
         setOutbox((old) => [...rest(old), { payload, failed: true }]);
         return;
       }
-      merge(payload.conversationId, [message]);
+      receiveMessage(message);
       setOutbox(rest);
     });
   }

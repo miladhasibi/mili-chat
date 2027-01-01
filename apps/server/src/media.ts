@@ -15,7 +15,7 @@ import type { Env } from "./auth.ts";
 import { bucket } from "./config.ts";
 import { readSettings, fileLimits, checkQuota, QuotaError } from "./limits.ts";
 import { db, storage } from "./services.ts";
-import { isMember } from "./membership.ts";
+import { isMember, visibleMessage } from "./membership.ts";
 import { parseRange } from "./range.ts";
 
 export const media = new Hono<Env>();
@@ -103,7 +103,8 @@ media.get("/:id", async (c) => {
     mime: string;
     bytes: string;
   }>(sql`SELECT a.mime,a.bytes FROM attachments a
- JOIN messages m ON m.attachment_id=a.id JOIN members b ON b.conversation_id=m.conversation_id WHERE a.id=${id} AND b.user_id=${c.get("user").id}`);
+ JOIN messages m ON m.attachment_id=a.id JOIN members b ON b.conversation_id=m.conversation_id
+ WHERE a.id=${id} AND b.user_id=${c.get("user").id} AND ${visibleMessage(c.get("user").id)}`);
   const file = rows[0];
   if (!file) return c.notFound();
   const size = Number(file.bytes);
@@ -127,20 +128,24 @@ media.get("/:id", async (c) => {
   return c.body(result.Body.transformToWebStream(), range ? 206 : 200);
 });
 
+export async function discardAttachment(id: string) {
+  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`UPDATE messages SET attachment_id=NULL WHERE attachment_id=${id} AND deleted_at IS NOT NULL`,
+    );
+    const deleted = await tx.execute(
+      sql`DELETE FROM attachments WHERE id=${id} AND NOT EXISTS(SELECT 1 FROM messages WHERE attachment_id=${id})`,
+    );
+    if (deleted.rowCount) await remove(id);
+  });
+}
+
 async function cleanup() {
   const { rows } = await db.execute<{ id: string }>(
-    sql`SELECT id FROM attachments a WHERE created_at<now()-interval '24 hours' AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.attachment_id=a.id) LIMIT 100`,
+    sql`SELECT a.id FROM attachments a LEFT JOIN messages m ON m.attachment_id=a.id
+        WHERE m.deleted_at IS NOT NULL OR (m.id IS NULL AND a.created_at<now()-interval '24 hours') LIMIT 100`,
   );
-  await Promise.all(
-    rows.map(({ id }) =>
-      db.transaction(async (tx) => {
-        const deleted = await tx.execute(
-          sql`DELETE FROM attachments WHERE id=${id} AND NOT EXISTS(SELECT 1 FROM messages WHERE attachment_id=${id})`,
-        );
-        if (deleted.rowCount) await remove(id);
-      }),
-    ),
-  );
+  await Promise.all(rows.map(({ id }) => discardAttachment(id)));
 }
 export function scheduleCleanup() {
   const run = () => void cleanup().catch(() => console.error("Storage cleanup failed"));

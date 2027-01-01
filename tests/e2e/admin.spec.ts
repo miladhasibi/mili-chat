@@ -196,3 +196,42 @@ test("invitations can be revoked and upload limits apply to concurrent writes", 
     image: 10485760,
   });
 });
+
+test("admin users load on scroll and reset on a new search", async ({ page }) => {
+  const email = "paging-admin@example.com";
+  const secret = cli("create-admin", email);
+  execFileSync("docker", [
+    "compose",
+    "-f",
+    "compose.yaml",
+    "-p",
+    project,
+    "exec",
+    "-T",
+    "postgres",
+    "psql",
+    "-U",
+    "mili",
+    "-d",
+    "mili",
+    "-c",
+    `INSERT INTO users(id,name,email,created_at,updated_at)
+      SELECT 'paged'||n,'paged'||n,'paged'||n||'@example.com',now(),now() FROM generate_series(10,49) n`,
+  ]);
+  await login(page, email, secret);
+  const search = page.getByPlaceholder("نام کاربری یا ایمیل");
+  await search.fill("paged");
+  const list = page.locator(".admin-users");
+  await expect(page.locator(".admin-count")).toHaveText("۴۰");
+  await expect(list.locator(".admin-user").first()).toContainText("@paged49");
+  expect(await list.locator(".admin-user").count()).toBeLessThan(20);
+  await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await expect(button(page, "مدیریت paged24")).toBeAttached();
+  await list.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  await button(page, "مدیریت paged10").click();
+  await expect(page.getByRole("dialog")).toContainText("@paged10");
+  await button(page, "بستن").click();
+  await search.fill("paged45");
+  await expect(list.locator(".admin-user")).toHaveCount(1);
+  await expect(button(page, "مدیریت paged45")).toBeInViewport();
+});

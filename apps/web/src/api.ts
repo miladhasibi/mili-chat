@@ -4,11 +4,11 @@ onlineManager.setOnline(navigator.onLine);
 export const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, staleTime: 15000 } },
 });
-export async function api<T>(path: string, data?: unknown): Promise<T> {
+export async function api<T>(path: string, data?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch(
     `/api/${path}`,
     data === undefined
-      ? {}
+      ? { signal }
       : {
           method: "POST",
           headers: { "Content-Type": "application/json" },

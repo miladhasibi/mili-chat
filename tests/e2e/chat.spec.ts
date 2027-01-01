@@ -281,6 +281,31 @@ test("private chat, reply, media, offline recovery and search", async ({ browser
   assert(url);
   expect((await outsider.request.get(url)).status()).toBe(404);
   expect((await bob.request.get(url, { headers: { Range: "bytes=0-15" } })).status()).toBe(206);
+  const photo = page.locator(".bubble").filter({ has: page.getByAltText("تصویر") });
+  const photoId = (await photo.getAttribute("id"))?.slice(4);
+  const action = `${origin}${history}/${photoId}`;
+  const hide = { headers: { origin }, data: { action: "delete", scope: "me" } };
+  expect((await outsider.request.post(action, hide)).status()).toBe(404);
+  expect(
+    (
+      await page.request.post(action, {
+        headers: { origin },
+        data: { action: "edit", text: "invalid" },
+      })
+    ).status(),
+  ).toBe(404);
+  await expect(await bob.request.post(action, hide)).toBeOK();
+  await expect(image).toHaveCount(0);
+  expect((await bob.request.get(url)).status()).toBe(404);
+  expect((await page.request.get(url)).status()).toBe(200);
+  await expect(
+    await page.request.post(action, {
+      headers: { origin },
+      data: { action: "delete", scope: "everyone" },
+    }),
+  ).toBeOK();
+  await expect(photo).toHaveCount(0);
+  expect((await page.request.get(url)).status()).toBe(404);
   await page.getByRole("button", { name: "ضبط ویس" }).click();
   await expect(page.locator(".recording output")).toContainText("0:01");
   await page.getByText("توقف ضبط").click();
@@ -335,3 +360,187 @@ async function restrictNetwork(page: Page) {
   });
   return external;
 }
+
+test("edits and both deletion scopes respect visibility, quotes and receipts", async ({
+  browser,
+  page,
+}) => {
+  await page.setExtraHTTPHeaders({ "x-real-ip": "192.0.2.31" });
+  const reader = await browser.newPage({
+    extraHTTPHeaders: { "x-real-ip": "192.0.2.32" },
+    viewport: { width: 320, height: 680 },
+  });
+  await Promise.all([register(page, "editor"), register(reader, "recipient")]);
+  await page.getByPlaceholder("جست‌وجوی کاربر و پیام").fill("recipient");
+  await page.getByText("@recipient", { exact: true }).click();
+  await send(page, "متن اولیه");
+  await reader.locator("button.contact").click();
+  await reader.getByRole("button", { name: "پاسخ" }).click();
+  await send(reader, "پاسخ من");
+  await expect(page.locator(".quote")).toHaveText("متن اولیه");
+  const first = page.locator(".bubble").first();
+  const id = (await first.getAttribute("id"))?.slice(4);
+  const room = page.url().split("/").at(-1);
+  const path = `${origin}/api/conversations/${room}/messages/${id}`;
+  const post = (who: Page, data: unknown) => who.request.post(path, { headers: { origin }, data });
+  expect((await post(reader, { action: "edit", text: "invalid" })).status()).toBe(404);
+  expect((await post(reader, { action: "delete", scope: "everyone" })).status()).toBe(404);
+  expect((await post(page, { action: "edit", text: "   " })).status()).toBe(400);
+  const options = (who: Page) => who.getByRole("button", { name: "گزینه‌های پیام" }).first().click();
+  await options(page);
+  await page.getByRole("button", { name: "ویرایش پیام" }).click();
+  const editor = page.getByRole("dialog").locator("textarea");
+  await expect(editor).toHaveValue("متن اولیه");
+  await editor.fill("متن جدید");
+  await page.getByRole("button", { name: "ذخیرهٔ تغییرات" }).click();
+  await expect(reader.locator(".quote")).toHaveText("متن جدید");
+  await expect(first.locator("time").first()).toContainText("ویرایش‌شده");
+  await reader.reload();
+  await expect(reader.locator(".quote")).toHaveText("متن جدید");
+  await expect(reader.locator(".bubble").first().locator("time").first()).toHaveAttribute(
+    "datetime",
+    /T/u,
+  );
+  await options(reader);
+  await expect(reader.getByRole("button", { name: "ویرایش پیام" })).toHaveCount(0);
+  await reader.getByRole("button", { name: "حذف پیام" }).click();
+  await expect(reader.getByRole("button", { name: "حذف برای هر دو طرف" })).toHaveCount(0);
+  await reader.getByRole("button", { name: "حذف برای من" }).click();
+  await expect(reader.locator(".bubble")).toHaveCount(1);
+  await expect(reader.locator(".quote")).toBeDisabled();
+  await expect(first).toContainText("متن جدید");
+  const search = `${origin}/api/search?q=${encodeURIComponent("جدید")}`;
+  expect(await (await reader.request.get(search)).json()).toEqual([]);
+  expect(await (await page.request.get(search)).json()).toHaveLength(1);
+  await first.getByRole("button", { name: "پاسخ" }).click();
+  await send(page, "نقل قول دوباره");
+  await expect(reader.locator(".quote")).toHaveText(["پیام حذف شده است", "پیام حذف شده است"]);
+  await reader.reload();
+  await expect(reader.locator(".timeline")).not.toContainText("متن جدید");
+  await expect(reader.locator(".quote")).toHaveCount(2);
+  await options(page);
+  await page.getByRole("button", { name: "حذف پیام" }).click();
+  await page.getByRole("button", { name: "حذف برای هر دو طرف" }).click();
+  await expect(page.locator(".bubble")).toHaveCount(2);
+  await expect(page.locator(".quote").first()).toBeDisabled();
+  expect(await (await page.request.get(search)).json()).toEqual([]);
+  await reader.getByRole("button", { name: "بازگشت" }).click();
+  await send(page, "حذف نشده");
+  await expect(reader.locator(".contact .unread")).toHaveText("۱");
+  await page.locator(".bubble").last().getByRole("button", { name: "گزینه‌های پیام" }).click();
+  await page.getByRole("button", { name: "حذف پیام" }).click();
+  await page.getByRole("button", { name: "حذف برای هر دو طرف" }).click();
+  await expect(reader.locator(".contact small")).toHaveText("نقل قول دوباره");
+  await expect(reader.locator(".contact .unread")).toHaveCount(0);
+  await reader.locator("button.contact").click();
+  await expect(reader.locator(".bubble")).toHaveCount(2);
+  await reader.context().setOffline(true);
+  await expect(reader.locator(".offline")).toBeVisible();
+  await page.locator(".bubble").last().getByRole("button", { name: "گزینه‌های پیام" }).click();
+  await page.getByRole("button", { name: "حذف پیام" }).click();
+  await page.getByRole("button", { name: "حذف برای هر دو طرف" }).click();
+  await expect(page.locator(".bubble")).toHaveCount(1);
+  await reader.context().setOffline(false);
+  await expect(reader.locator(".bubble")).toHaveCount(1);
+  await reader.close();
+});
+
+test("scrolling loads older conversations and messages without moving the reading position", async ({
+  page,
+}) => {
+  await page.setExtraHTTPHeaders({ "x-real-ip": "192.0.2.33" });
+  await register(page, "scroller");
+  execFileSync("docker", [
+    "compose",
+    "-f",
+    "compose.yaml",
+    "-p",
+    project,
+    "exec",
+    "-T",
+    "postgres",
+    "psql",
+    "-U",
+    "mili",
+    "-d",
+    "mili",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-c",
+    `INSERT INTO users(id,name,email,created_at,updated_at)
+       SELECT 'peer'||n,'scrollpeer'||n,'peer'||n||'@example.com',now(),now() FROM generate_series(10,69) n;
+     INSERT INTO conversations(pair) SELECT 'scrollpeer'||n FROM generate_series(10,69) n;
+     INSERT INTO members SELECT c.id,u.id FROM conversations c JOIN users u ON u.name=c.pair OR u.name='scroller'
+       WHERE c.pair LIKE 'scrollpeer%';
+     INSERT INTO messages(conversation_id,sender_id,body,client_id,seen)
+       SELECT c.id,u.id,c.pair,gen_random_uuid(),c.pair<>'scrollpeer10'
+       FROM conversations c JOIN users u ON u.name=c.pair WHERE c.pair LIKE 'scrollpeer%' ORDER BY c.pair;
+     INSERT INTO messages(conversation_id,sender_id,body,client_id,seen)
+       SELECT c.id,'peer69','row-'||lpad(n::text,3,'0'),gen_random_uuid(),true
+       FROM conversations c,generate_series(1,120) n WHERE c.pair='scrollpeer69' ORDER BY n;`,
+  ]);
+  await page.reload();
+  await expect(page.locator(".brand .unread")).toHaveText("۱");
+  const contacts = page.locator(".contacts");
+  const bottom = (el: HTMLElement | SVGElement) => el.scrollTo(0, el.scrollHeight);
+  await expect(contacts.locator(".contact").first()).toContainText("scrollpeer69");
+  expect(await contacts.locator(".contact").count()).toBeLessThan(30);
+  await contacts.evaluate(bottom);
+  await expect(contacts.getByText("scrollpeer29", { exact: true }).first()).toBeAttached();
+  await contacts.evaluate(bottom);
+  await contacts.locator(".contact").last().click();
+  await expect(page.locator(".thread header")).toContainText("@scrollpeer10");
+  await page.reload();
+  await expect(page.locator(".thread header")).toContainText("@scrollpeer10");
+  await expect(page.locator(".brand .unread")).toHaveCount(0);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let older = 0;
+  await page.route(/\/messages\?before=/u, async (route) => {
+    older += 1;
+    await gate;
+    await route.continue();
+  });
+  await contacts.locator(".contact").first().click();
+  const timeline = page.locator(".timeline");
+  await expect(timeline.getByText("row-120")).toBeInViewport();
+  expect(await timeline.locator(".bubble").count()).toBeLessThan(30);
+  expect(older).toBe(0);
+  await timeline.evaluate((el) => el.scrollTo(0, 0));
+  await expect(timeline.locator(".spinner")).toBeVisible();
+  const anchor = timeline.getByText("row-081");
+  const position = await anchor.evaluate((el) => el.getBoundingClientRect().top);
+  // The pending history response must not bring back a message deleted in the meantime.
+  const removed = timeline.locator(".bubble").filter({ hasText: "row-083" });
+  const removedId = (await removed.getAttribute("id"))?.slice(4);
+  const room = page.url().split("/").at(-1);
+  await expect(
+    await page.request.post(`/api/conversations/${room}/messages/${removedId}`, {
+      headers: { origin },
+      data: { action: "delete", scope: "me" },
+    }),
+  ).toBeOK();
+  await expect(removed).toHaveCount(0);
+  release();
+  await expect(timeline.locator(".spinner")).toHaveCount(0);
+  await expect(anchor).toBeInViewport();
+  await expect(removed).toHaveCount(0);
+  await expect
+    .poll(async () =>
+      Math.abs((await anchor.evaluate((el) => el.getBoundingClientRect().top)) - position),
+    )
+    .toBeLessThan(3);
+  await page.getByRole("button", { name: "جست‌وجو در گفت‌وگو" }).click();
+  await page.getByPlaceholder("جست‌وجو در این چت").fill("row-002");
+  await page.locator(".finder .contact").click();
+  await expect(timeline.getByText("row-002")).toBeInViewport();
+  await expect(timeline.getByText("row-120")).toHaveCount(0);
+  await page.getByPlaceholder("جست‌وجوی کاربر و پیام").fill("scrollpeer");
+  await expect(contacts.locator(".contact").first()).toContainText("@scrollpeer10");
+  await contacts.evaluate(bottom);
+  await expect(contacts.getByText("@scrollpeer50")).toBeAttached();
+  await contacts.evaluate(bottom);
+  await expect(contacts.getByText("@scrollpeer69")).toBeInViewport();
+});

@@ -259,12 +259,12 @@ time {
   color: var(--muted);
 }
 .timeline {
-  padding: 16px 5%;
+  padding-inline: 5%;
+  overflow-anchor: none;
+}
+.timeline .virtual-row {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 7px;
-  overflow-anchor: none;
 }
 .bubble {
   max-width: min(580px, 80%);
@@ -291,7 +291,8 @@ time {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 4px;
+  gap: 5px;
+  flex-wrap: wrap;
 }
 .message-meta svg {
   width: 18px;
@@ -369,7 +370,7 @@ time {
     display: grid;
   }
   .timeline {
-    padding: 12px;
+    padding-inline: 12px;
   }
   .search input {
     font-size: 16px;
@@ -503,9 +504,6 @@ mark {
   width: 100%;
   accent-color: var(--accent);
 }
-.timeline > * {
-  flex-shrink: 0;
-}
 .recording {
   position: absolute;
   inset: 0;
@@ -537,4 +535,131 @@ audio {
   .compose textarea::placeholder {
     font-size: 13px;
   }
+}
+.virtual-list {
+  overflow-y: auto;
+  overflow-anchor: none;
+  scrollbar-width: thin;
+}
+.virtual-space {
+  position: relative;
+  width: 100%;
+}
+.virtual-row {
+  position: absolute;
+  top: 0;
+  width: 100%;
+}
+.page-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 42px;
+  color: var(--accent-text);
+  font-size: 13px;
+}
+.spinner {
+  width: 21px;
+  height: 21px;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent-text);
+  border-radius: 50%;
+  animation: loading 0.75s linear infinite;
+}
+@keyframes loading {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2s;
+  }
+}
+.search-messages {
+  max-height: 26dvh;
+}
+.shell > aside .results {
+  margin-inline: 12px;
+}
+.message-options {
+  display: grid;
+  place-items: center;
+  margin-inline-end: auto;
+  border-radius: 8px;
+  width: 30px;
+  height: 26px;
+  color: var(--muted);
+}
+.mine .message-options {
+  color: inherit;
+}
+.message-options:hover {
+  background: #80808033;
+}
+.message-options svg {
+  stroke-width: 4;
+}
+.message-dialog {
+  color: inherit;
+  background: var(--surface);
+  width: min(390px, 92vw);
+  margin: auto;
+  padding: 18px 22px 24px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+}
+.message-dialog::backdrop {
+  background: #0b0b2266;
+  backdrop-filter: blur(4px);
+}
+.message-dialog[open],
+.message-dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.message-dialog h2 {
+  font-size: 17px;
+  font-weight: 800;
+}
+.message-dialog p:not([role="alert"]) {
+  color: var(--muted);
+  font-size: 14px;
+}
+.message-dialog .option,
+.message-dialog textarea {
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--field);
+}
+.message-dialog textarea {
+  resize: vertical;
+  outline-color: var(--focus);
+  max-height: 45dvh;
+}
+.message-dialog .option {
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.message-dialog .destructive {
+  color: var(--danger);
+  background: light-dark(#fff0f2, #3a2133);
+}
+.message-dialog .option:hover {
+  filter: brightness(0.94);
+}
+.virtual-list > .page-status,
+.timeline .page-status {
+  position: sticky;
+  z-index: 1;
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  border-radius: 14px;
+}
+.virtual-list > .page-status {
+  bottom: 0;
+}
+.timeline .page-status {
+  top: 0;
 }

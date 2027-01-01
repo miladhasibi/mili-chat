@@ -78,6 +78,15 @@ INSERT INTO media_settings DEFAULT VALUES;
 ALTER TABLE messages ALTER COLUMN seen SET DEFAULT false;
 CREATE INDEX unread_messages ON messages(conversation_id,sender_id,id) WHERE seen=false;
 `,
+  // Keep the row for replies and idempotent sends, even after erasing its contents.
+  `ALTER TABLE messages ADD COLUMN edited_at timestamptz, ADD COLUMN deleted_at timestamptz;
+CREATE TABLE hidden_messages (
+ message_id integer REFERENCES messages ON DELETE CASCADE,
+ user_id text REFERENCES users ON DELETE CASCADE,
+ PRIMARY KEY(message_id,user_id)
+);
+CREATE INDEX users_by_registration ON users(created_at DESC,id DESC);
+`,
 ];
 
 export async function migrate(db: Database) {

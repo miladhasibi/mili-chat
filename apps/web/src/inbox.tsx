@@ -3,13 +3,18 @@ import { MessageText } from "./emoji.tsx";
 import { Results } from "./results.tsx";
 import type { Conversation, Profile, Message } from "@mili/shared";
 import { pageSize } from "@mili/shared";
-import { useMutation, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQuery, useInfiniteQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, client } from "./api.ts";
 import { Avatar, Composer, Layout, Search } from "./chat.tsx";
 import { Icon } from "./icons.tsx";
-import { history, merge, sync, useLive } from "./live.ts";
+import { useLive } from "./live.ts";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useConversations, conversationQuery } from "./conversations.ts";
+import { useHistory } from "./history.ts";
+import { PageStatus, VirtualList } from "./virtual-list.tsx";
+import { MessageActions } from "./message-actions.tsx";
 import { useReadReceipts } from "./receipts.ts";
 
 const clock = new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit" });
@@ -39,14 +44,20 @@ export function Inbox({ me, current }: { me: Profile; current?: string }) {
     },
     [current, navigate],
   );
-  const chats = useQuery({
-    queryKey: ["conversations"],
-    queryFn: () => api<Conversation[]>("conversations"),
+  const chats = useConversations();
+  const conversations = useMemo(
+    () => chats.data?.pages.flatMap((page) => page.conversations) ?? [],
+    [chats.data],
+  );
+  const selected = conversations.find((row) => row.id === current);
+  const detail = useQuery({
+    ...conversationQuery(current ?? ""),
+    enabled: Boolean(current && !selected && !chats.isPending),
   });
-  const currentChat = chats.data?.find((row) => row.id === current);
-  const live = useLive(me.id, currentChat?.id);
-  const total = chats.data?.reduce((sum, row) => sum + row.unreadCount, 0) ?? 0;
-  const alertChat = chats.data?.find(
+  const currentChat = current && (selected ?? detail.data);
+  const live = useLive(me.id, current);
+  const total = chats.data?.pages[0]?.totalUnread ?? 0;
+  const alertChat = conversations.find(
     (row) => row.id === live.incoming?.conversationId && row.id !== current && row.unreadCount > 0,
   );
   useEffect(() => {
@@ -57,16 +68,23 @@ export function Inbox({ me, current }: { me: Profile; current?: string }) {
     };
   }, [total]);
   useEffect(() => {
-    if (current && !currentChat && chats.isSuccess && !chats.isFetching)
+    if (current && currentChat === null && !detail.isFetching)
       void navigate({ to: "/", replace: true });
-  }, [current, currentChat, chats.isSuccess, chats.isFetching, navigate]);
+  }, [current, currentChat, detail.isFetching, navigate]);
   return (
     <>
       <Layout
         me={me}
         badge={<Unread count={total} />}
         sidebar={
-          <Sidebar input={input} setInput={setInput} chats={chats} current={current} open={open} />
+          <Sidebar
+            input={input}
+            setInput={setInput}
+            chats={chats}
+            conversations={conversations}
+            current={current}
+            open={open}
+          />
         }
         offline={!live.online}
       >
@@ -76,7 +94,7 @@ export function Inbox({ me, current }: { me: Profile; current?: string }) {
             room={currentChat}
             me={me}
             live={live}
-            otherUnread={total - currentChat.unreadCount}
+            otherUnread={Math.max(0, total - currentChat.unreadCount)}
             open={open}
             jump={target?.id === currentChat.id ? target.message : undefined}
           />
@@ -101,12 +119,14 @@ function Sidebar({
   input,
   setInput,
   chats,
+  conversations,
   current,
   open,
 }: {
   input: string;
   setInput: (s: string) => void;
-  chats: UseQueryResult<Conversation[]>;
+  chats: ReturnType<typeof useConversations>;
+  conversations: Conversation[];
   current?: string;
   open: Open;
 }) {
@@ -115,54 +135,63 @@ function Sidebar({
     const timer = setTimeout(() => setQuery(input.trim()), 220);
     return () => clearTimeout(timer);
   }, [input]);
-  const users = useQuery({
+  const users = useInfiniteQuery({
     queryKey: ["users", query],
-    queryFn: () => api<Profile[]>(`users?q=${encodeURIComponent(query)}`),
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
+      api<Profile[]>(
+        `users?${new URLSearchParams({ q: query, after: pageParam })}`,
+        undefined,
+        signal,
+      ),
+    getNextPageParam: (items) => (items.length === pageSize ? items.at(-1)?.name : undefined),
     enabled: Boolean(query),
   });
+  const profiles = users.data?.pages.flat() ?? [];
   const create = useMutation({
     mutationFn: (userId: string) => api<{ id: string }>("conversations", { userId }),
-    onSuccess: async ({ id }) => {
-      await client.invalidateQueries({ queryKey: ["conversations"] });
+    onSuccess: ({ id }) => {
+      void client.invalidateQueries({ queryKey: ["conversations"] });
       open(id);
     },
   });
   return (
     <>
       <Search value={input} change={setInput} label="جست‌وجوی کاربر و پیام" />
-      <div className="contacts">
-        {query && <Results query={query} choose={(hit) => open(hit.conversationId, hit.id)} />}
-        {[chats, users, create].some((q) => q.isError) ? (
-          <p className="notice" role="alert">
-            دریافت اطلاعات انجام نشد.
-          </p>
-        ) : null}
-        {query ? (
-          <>
-            {users.data?.map((user) => (
-              <button
-                type="button"
-                className="contact"
-                key={user.id}
-                onClick={() => create.mutate(user.id)}
-              >
+      {create.isError && (
+        <p className="notice" role="alert">
+          شروع گفت‌وگو انجام نشد.
+        </p>
+      )}
+      {query ? (
+        <>
+          <Results query={query} choose={(hit) => open(hit.conversationId, hit.id)} />
+          {users.data && !profiles.length && <p className="notice">کاربری پیدا نشد.</p>}
+          <VirtualList
+            key={query}
+            items={profiles}
+            className="contacts"
+            estimate={68}
+            query={users}
+          >
+            {(user) => (
+              <button type="button" className="contact" onClick={() => create.mutate(user.id)}>
                 <Avatar name={user.name} />
                 <b dir="ltr">@{user.name}</b>
               </button>
-            ))}
-            {users.data?.length === 0 && <p className="notice">کاربری پیدا نشد.</p>}
-          </>
-        ) : (
-          <>
-            {chats.isPending && <p className="notice">در حال بارگذاری…</p>}
-            {chats.data?.length === 0 && (
-              <p className="notice">برای شروع، نام کاربری دوستتان را جست‌وجو کنید.</p>
             )}
-            {chats.data?.map((row) => (
+          </VirtualList>
+        </>
+      ) : (
+        <>
+          {chats.data && !conversations.length && (
+            <p className="notice">برای شروع، نام کاربری دوستتان را جست‌وجو کنید.</p>
+          )}
+          <VirtualList className="contacts" items={conversations} estimate={78} query={chats}>
+            {(row) => (
               <button
                 type="button"
                 className={`contact ${current === row.id ? "selected" : ""}`}
-                key={row.id}
                 onClick={() => open(row.id)}
               >
                 <Avatar name={row.peer.name} />
@@ -175,10 +204,10 @@ function Sidebar({
                   <Unread count={row.unreadCount} />
                 </span>
               </button>
-            ))}
-          </>
-        )}
-      </div>
+            )}
+          </VirtualList>
+        </>
+      )}
     </>
   );
 }
@@ -201,136 +230,187 @@ function Thread({
   otherUnread,
 }: ThreadProps & Navigation & { jump?: number }) {
   const { id } = room;
-  const [reply, setReply] = useState<Message>();
+  const [replyId, setReplyId] = useState<number>();
+  const [selectedId, setSelectedId] = useState<number>();
   const timeline = useRef<HTMLDivElement>(null);
-  const messages = useQuery({
-    queryKey: ["messages", id],
-    queryFn: async () => {
-      await sync(id);
-      return client.getQueryData<Message[]>(["messages", id]) ?? [];
-    },
-    refetchOnMount: "always",
-  });
-  const rows = messages.data ?? [];
-  useReadReceipts(timeline, id, rows, live.online);
-  const [start, setStart] = useState(false);
-  const older = useMutation({
-    mutationFn: async () => {
-      const before = rows[0]?.id;
-      if (!before) return;
-      const earlier = await history(id, `?before=${before}`);
-      const el = timeline.current;
-      const height = el?.scrollHeight ?? 0;
-      merge(id, earlier);
-      if (earlier.length < pageSize) setStart(true);
-      requestAnimationFrame(() => {
-        if (el && !jump) el.scrollTop += el.scrollHeight - height;
-      });
-    },
-  });
-  const navigating = useRef(false);
-  const fetchOlder = older.mutate;
-  useEffect(() => {
-    navigating.current = Boolean(jump);
-    if (!jump || !rows.length) return;
-    const target = document.getElementById(`msg-${jump}`);
-    if (target) {
-      target.scrollIntoView({ block: "center" });
-      target.animate([{ boxShadow: "0 0 0 4px #f1b322" }, { boxShadow: "none" }], {
-        duration: 1800,
-      });
-      open(id);
-    } else if (!start && !older.isPending && !older.isError) fetchOlder();
-  }, [id, open, rows.length, jump, start, older.isPending, older.isError, fetchOlder]);
-  const pending = live.outbox.filter(
-    (item) =>
-      item.payload.conversationId === id &&
-      !rows.some((msg) => msg.clientId === item.payload.clientId),
+  const messages = useHistory(id);
+  const rows = useMemo(
+    () => messages.data?.pages.flatMap((page) => page.items).reverse() ?? [],
+    [messages.data],
   );
-  const last = rows.at(-1);
-  const following = useRef(true);
+  const items = useMemo(() => {
+    const pending = live.outbox.filter(
+      (item) =>
+        item.payload.conversationId === id &&
+        !rows.some((msg) => msg.clientId === item.payload.clientId),
+    );
+    return [...rows, ...pending];
+  }, [live.outbox, id, rows]);
+  // oxlint-disable-next-line react/incompatible-library -- Read the mutable virtualizer directly on every render.
+  const list = useVirtualizer({
+    count: items.length,
+    getScrollElement: () => timeline.current,
+    estimateSize: () => 84,
+    getItemKey: useCallback(
+      (index: number) => {
+        const item = items[index];
+        return item && "payload" in item ? item.payload.clientId : (item?.id ?? index);
+      },
+      [items],
+    ),
+    anchorTo: "end",
+    followOnAppend: !jump,
+    scrollEndThreshold: 32,
+    paddingStart: messages.hasNextPage || messages.isError ? 44 : 16,
+    paddingEnd: 16,
+    gap: 7,
+    overscan: 5,
+  });
+  const visible = list.getVirtualItems();
+  useReadReceipts(timeline, id, live.online, { rows, mounted: list.getVirtualIndexes() });
 
+  const [positioned, setPositioned] = useState(false);
+  const last = items.at(-1);
+  const pendingId = last && "payload" in last ? last.payload.clientId : undefined;
+  useLayoutEffect(() => {
+    if (items.length && !jump && (!positioned || pendingId))
+      list.scrollToEnd({ onSettled: () => setPositioned(true) });
+  }, [items.length, jump, pendingId, list, positioned]);
+
+  const { hasNextPage, fetchNextPage, isFetching, isError, isPending } = messages;
+  const first = visible[0]?.index;
   useEffect(() => {
-    const element = timeline.current;
-    if (
-      element &&
-      !navigating.current &&
-      (following.current || last?.senderId === me.id || pending.length)
-    )
-      element.scrollTop = element.scrollHeight;
-  }, [last?.id, last?.senderId, me.id, pending.length]);
+    if (isPending || isError) return;
+    if (jump) {
+      const index = rows.findIndex((msg) => msg.id === jump);
+      if (index >= 0) {
+        setPositioned(true);
+        list.scrollToIndex(index, {
+          align: "center",
+          onSettled: () => {
+            document
+              .getElementById(`msg-${jump}`)
+              ?.animate([{ boxShadow: "0 0 0 4px #f1b322" }, { boxShadow: "none" }], {
+                duration: 1800,
+              });
+          },
+        });
+        open(id);
+        return;
+      }
+      if (!hasNextPage || (rows[0] && rows[0].id < jump)) {
+        open(id);
+        return;
+      }
+    }
+    if (hasNextPage && !isFetching && (jump || (positioned && first === 0) || !rows.length))
+      void fetchNextPage();
+  }, [
+    first,
+    positioned,
+    id,
+    list,
+    open,
+    rows,
+    jump,
+    hasNextPage,
+    fetchNextPage,
+    isFetching,
+    isPending,
+    isError,
+  ]);
+
+  const reply = rows.find((msg) => msg.id === replyId);
+  const selected = rows.find((msg) => msg.id === selectedId);
   return (
     <>
       <ThreadHeader room={room} open={open} otherUnread={otherUnread} />
-      <div
-        className="timeline"
-        ref={timeline}
-        onScroll={(event) => {
-          const el = event.currentTarget;
-          following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32;
-        }}
-      >
-        {messages.isError && (
-          <button type="button" className="notice m-auto" onClick={() => void messages.refetch()}>
-            خطا در دریافت پیام‌ها. دوباره تلاش کنید.
-          </button>
-        )}
-        {rows.length >= pageSize && !start && (
-          <button
-            type="button"
-            className="notice mx-auto"
-            disabled={older.isPending}
-            onClick={() => older.mutate()}
-          >
-            پیام‌های قبلی
-          </button>
-        )}
-        {!messages.isPending && !messages.isError && !rows.length && (
-          <p className="notice m-auto">اولین پیام را بفرستید.</p>
-        )}
-        {rows.map((msg) => (
-          <Bubble
-            key={msg.id}
-            msg={msg}
-            mine={msg.senderId === me.id}
-            reply={setReply}
-            open={open}
-          />
-        ))}
-        {pending.map((item) => (
-          <article className="mine bubble" key={item.payload.clientId}>
-            <MessageText text={item.payload.text} />
-            {item.failed ? (
-              <button
-                type="button"
-                className="text-xs underline"
-                disabled={!live.online}
-                onClick={() => live.send(item.payload)}
+      <div className="timeline" ref={timeline}>
+        <div className="virtual-space" style={{ height: list.getTotalSize() }}>
+          <PageStatus query={messages} />
+          {!messages.isPending && !messages.isError && !items.length && !hasNextPage && (
+            <p className="notice">اولین پیام را بفرستید.</p>
+          )}
+          {visible.map((row) => {
+            const item = items[row.index];
+            if (!item) return null;
+            return (
+              <div
+                key={row.key}
+                className="virtual-row"
+                data-index={row.index}
+                ref={list.measureElement}
+                style={{ transform: `translateY(${row.start}px)` }}
               >
-                ارسال دوباره
-              </button>
-            ) : (
-              <div className="message-meta">
-                <Status state="clock" />
+                {"payload" in item ? (
+                  <PendingBubble item={item} live={live} />
+                ) : (
+                  <Bubble
+                    msg={item}
+                    mine={item.senderId === me.id}
+                    reply={setReplyId}
+                    select={setSelectedId}
+                    open={open}
+                  />
+                )}
               </div>
-            )}
-          </article>
-        ))}
+            );
+          })}
+        </div>
       </div>
-      <SendBox room={room} live={live} reply={reply} clear={() => setReply(undefined)} />
+      {selected && (
+        <MessageActions
+          key={selected.id}
+          message={selected}
+          mine={selected.senderId === me.id}
+          online={live.online}
+          close={() => setSelectedId(undefined)}
+        />
+      )}
+      <SendBox room={room} live={live} reply={reply} clear={() => setReplyId(undefined)} />
     </>
+  );
+}
+
+function PendingBubble({
+  item,
+  live,
+}: {
+  item: ThreadProps["live"]["outbox"][number];
+  live: ThreadProps["live"];
+}) {
+  return (
+    <article className="mine bubble">
+      <MessageText text={item.payload.text} />
+      {item.failed ? (
+        <button
+          type="button"
+          className="text-xs underline"
+          disabled={!live.online}
+          onClick={() => live.send(item.payload)}
+        >
+          ارسال دوباره
+        </button>
+      ) : (
+        <div className="message-meta">
+          <Status state="clock" />
+        </div>
+      )}
+    </article>
   );
 }
 
 function Bubble({
   msg,
   mine,
+  select,
   reply,
   open,
 }: {
   msg: Message;
   mine: boolean;
-  reply: (msg: Message) => void;
+  reply: (id: number) => void;
+  select: (id: number) => void;
   open: Open;
 }) {
   return (
@@ -343,9 +423,10 @@ function Bubble({
         <button
           type="button"
           className="quote"
+          disabled={!msg.quote}
           onClick={() => open(msg.conversationId, msg.replyId)}
         >
-          {msg.quote}
+          {msg.quote || "پیام حذف شده است"}
         </button>
       )}
       {msg.attachmentId ? <Attachment msg={msg} /> : <MessageText text={msg.text} />}
@@ -354,14 +435,28 @@ function Bubble({
         className="respond"
         aria-label="پاسخ"
         onClick={() => {
-          reply(msg);
+          reply(msg.id);
           document.querySelector("textarea")?.focus();
         }}
       >
         <Icon name="reply" />
       </button>
       <div className="message-meta">
-        <time title={new Date(msg.sentAt).toLocaleString("fa-IR")}>
+        <button
+          type="button"
+          className="message-options"
+          aria-label="گزینه‌های پیام"
+          aria-haspopup="dialog"
+          onClick={() => select(msg.id)}
+        >
+          <Icon name="more" />
+        </button>
+        {msg.editedAt && (
+          <time dateTime={msg.editedAt} title={new Date(msg.editedAt).toLocaleString("fa-IR")}>
+            ویرایش‌شده در {clock.format(new Date(msg.editedAt))}
+          </time>
+        )}
+        <time dateTime={msg.sentAt} title={new Date(msg.sentAt).toLocaleString("fa-IR")}>
           {clock.format(new Date(msg.sentAt))}
         </time>
         {mine && <Status state={msg.seen ? "checks" : "check"} />}

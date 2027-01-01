@@ -37,6 +37,7 @@ app.use("/api/auth/*", smallBody);
 app.use("/api/admin/*", smallBody);
 app.use("/api/conversations", smallBody);
 app.use("/api/conversations/:id/read", smallBody);
+app.use("/api/conversations/:id/messages/:messageId", smallBody);
 app.use("/api/invitations/*", smallBody);
 
 app.use("/api/*", async (c, next) => {

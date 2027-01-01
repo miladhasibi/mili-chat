@@ -6,15 +6,17 @@ COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/database/package.json packages/database/
 COPY packages/shared/package.json packages/shared/
-RUN pnpm install --frozen-lockfile --ignore-scripts
 WORKDIR /prod
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/database/package.json packages/database/
 COPY packages/shared/package.json packages/shared/
-RUN pnpm install --offline --prod --frozen-lockfile --ignore-scripts --filter @mili/server...
 WORKDIR /workspace
+RUN --mount=type=cache,id=mili-chat-pnpm-v11,target=/root/.local/share/pnpm/store,sharing=locked \
+    --mount=type=cache,id=mili-chat-pnpm-metadata,target=/root/.cache/pnpm,sharing=locked \
+    pnpm install --prefer-offline --frozen-lockfile --ignore-scripts && \
+    pnpm --dir /prod install --offline --prod --frozen-lockfile --ignore-scripts --filter @mili/server...
 COPY apps ./apps
 COPY packages ./packages
 COPY tsconfig.json vite.config.ts ./

@@ -6,6 +6,7 @@
   "scripts": {
     "init-env": "node scripts/init-env.ts",
     "deploy": "docker compose up -d --build --wait",
+    "deploy:web": "vp run --filter @mili/web --fail-if-no-match build && sh scripts/deploy-web.sh",
     "create-admin": "docker compose exec -T app node dist/cli.js create-admin",
     "reset-admin": "docker compose exec -T app node dist/cli.js reset-admin",
     "create-invite": "docker compose exec -T app node dist/cli.js invite",

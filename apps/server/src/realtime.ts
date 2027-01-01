@@ -1,5 +1,11 @@
 import type { Server as HttpServer } from "node:http";
-import { type Events, type Commands, type Receipt, outgoingSchema } from "@mili/shared";
+import {
+  type Events,
+  type Commands,
+  type Receipt,
+  type MessageChange,
+  outgoingSchema,
+} from "@mili/shared";
 import { Server } from "socket.io";
 import * as v from "valibot";
 import { getSession, identity, changes } from "./auth.ts";
@@ -31,6 +37,9 @@ export function realtime(server: HttpServer) {
   changes.on("read", (users: string[], receipt: Receipt) =>
     io.to(users).emit("message:read", receipt),
   );
+  changes.on("changed", (users: string[], change: MessageChange) => {
+    if (users.length) io.to(users).emit("message:changed", change);
+  });
   io.on("connection", (socket) => {
     const user = socket.data.id;
     const headers = new Headers({ cookie: socket.handshake.headers.cookie ?? "" });
@@ -62,7 +71,8 @@ export function realtime(server: HttpServer) {
         }
         const result = await save(user, input.output);
         if (!result) return ack(null);
-        if (result.users.length) io.to(result.users).emit("message:created", result.message);
+        for (const { user: recipient, item } of result.deliveries)
+          if (item) io.to(recipient).emit("message:created", item);
         return ack(result.message);
       } catch (error) {
         console.error("Delivery failed", error instanceof Error ? error.name : "unknown");

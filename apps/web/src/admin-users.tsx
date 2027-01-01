@@ -1,8 +1,9 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useInfiniteQuery } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
-import { adminPageSize, type ManagedUser, type UserList, type UserAction } from "@mili/shared";
+import type { ManagedUser, UserList, UserAction } from "@mili/shared";
 import { api, client } from "./api.ts";
 import { Avatar, Search } from "./chat.tsx";
+import { VirtualList } from "./virtual-list.tsx";
 import { Icon } from "./icons.tsx";
 import { format, size } from "./admin-format.ts";
 
@@ -154,22 +155,28 @@ function Manage({ user, close }: { user: ManagedUser; close: (notice?: string) =
 export function Users({ invite }: { invite: () => void }) {
   const [input, setInput] = useState("");
   const [term, setTerm] = useState("");
-  const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState<ManagedUser>();
   const [notice, setNotice] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => {
       setTerm(input.trim());
-      setOffset(0);
     }, 200);
     return () => clearTimeout(timer);
   }, [input]);
-  const list = useQuery({
-    queryKey: ["admin", "users", term, offset],
+  const list = useInfiniteQuery({
+    queryKey: ["admin", "users", term],
     staleTime: 0,
-    queryFn: () => api<UserList>(`admin/users?q=${encodeURIComponent(term)}&offset=${offset}`),
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
+      api<UserList>(
+        `admin/users?${new URLSearchParams({ q: term, after: pageParam })}`,
+        undefined,
+        signal,
+      ),
+    getNextPageParam: (page) => page.next,
   });
-  const count = list.data?.count ?? 0;
+  const count = list.data?.pages[0]?.count ?? 0;
+  const users = list.data?.pages.flatMap((page) => page.users) ?? [];
   return (
     <div className="admin-card">
       <div className="admin-row">
@@ -181,80 +188,51 @@ export function Users({ invite }: { invite: () => void }) {
       </div>
       <Search value={input} change={setInput} label="نام کاربری یا ایمیل" />
       {notice && <output>{notice}</output>}
-      {list.isPending && <p className="notice">در حال بارگذاری…</p>}
-      {list.isError && (
-        <button className="secondary" type="button" onClick={() => void list.refetch()}>
-          دریافت کاربران انجام نشد. تلاش دوباره
-        </button>
-      )}
       {list.data && !count && (
         <p className="notice">
           {term ? "کاربری پیدا نشد." : "هنوز کسی عضو نشده است. اولین دعوت‌نامه را بسازید."}
         </p>
       )}
-      {list.data && count > 0 && (
-        <div>
-          <div className="admin-user headings" aria-hidden="true">
-            <span>کاربر</span>
-            <span>وضعیت</span>
-            <span>فضای مصرفی</span>
-            <span>نشست فعال</span>
-          </div>
-          {list.data.users.map((user) => (
-            <article key={user.id} className="admin-user">
-              <div className="admin-identity">
-                <Avatar name={user.name} />
-                <div className="admin-person">
-                  <b dir="ltr">@{user.name}</b>
-                  <small dir="ltr">{user.email}</small>
-                </div>
+      {count > 0 && (
+        <div className="admin-user headings" aria-hidden="true">
+          <span>کاربر</span>
+          <span>وضعیت</span>
+          <span>فضای مصرفی</span>
+          <span>نشست فعال</span>
+        </div>
+      )}
+      <VirtualList key={term} items={users} className="admin-users" estimate={90} query={list}>
+        {(user) => (
+          <article className="admin-user">
+            <div className="admin-identity">
+              <Avatar name={user.name} />
+              <div className="admin-person">
+                <b dir="ltr">@{user.name}</b>
+                <small dir="ltr">{user.email}</small>
               </div>
-              <span className={user.banned ? "admin-status blocked" : "admin-status"}>
-                {user.banned ? "مسدود" : "فعال"}
-              </span>
-              <span>{size(user.bytes)}</span>
-              <span>
-                {format(user.sessions)}
-                <span className="mobile-only"> نشست</span>
-              </span>
-              <button
-                type="button"
-                className="secondary"
-                aria-label={`مدیریت ${user.name}`}
-                onClick={() => {
-                  setNotice("");
-                  setSelected(user);
-                }}
-              >
-                مدیریت
-              </button>
-            </article>
-          ))}
-        </div>
-      )}
-      {count > adminPageSize && (
-        <div className="admin-row">
-          <button
-            type="button"
-            className="secondary"
-            disabled={!offset}
-            onClick={() => setOffset(offset - adminPageSize)}
-          >
-            قبلی
-          </button>
-          <span>
-            صفحهٔ {format(1 + offset / adminPageSize)} از {format(Math.ceil(count / adminPageSize))}
-          </span>
-          <button
-            type="button"
-            className="secondary"
-            disabled={offset + adminPageSize >= count}
-            onClick={() => setOffset(offset + adminPageSize)}
-          >
-            بعدی
-          </button>
-        </div>
-      )}
+            </div>
+            <span className={user.banned ? "admin-status blocked" : "admin-status"}>
+              {user.banned ? "مسدود" : "فعال"}
+            </span>
+            <span>{size(user.bytes)}</span>
+            <span>
+              {format(user.sessions)}
+              <span className="mobile-only"> نشست</span>
+            </span>
+            <button
+              type="button"
+              className="secondary"
+              aria-label={`مدیریت ${user.name}`}
+              onClick={() => {
+                setNotice("");
+                setSelected(user);
+              }}
+            >
+              مدیریت
+            </button>
+          </article>
+        )}
+      </VirtualList>
       {selected && (
         <Manage
           user={selected}

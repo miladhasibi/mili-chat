@@ -7,6 +7,7 @@ import {
   userActionSchema,
   pageSize,
   readSchema,
+  messageActionSchema,
 } from "./index.ts";
 
 it("normalize account handles without exposing email addresses", () => {
@@ -42,4 +43,21 @@ it("accepts only explicit chat account actions with valid fields", () => {
   expect(v.is(userActionSchema, { action: "password", password: "short" })).toBe(false);
   expect(v.is(userActionSchema, { action: "unban", role: "admin" })).toBe(false);
   expect(v.is(userActionSchema, { action: "disconnect" })).toBe(true);
+});
+
+it("requires a deletion scope and applies the same text limits to edits and sends", () => {
+  expect(v.parse(messageActionSchema, { action: "edit", text: "  متن  " })).toEqual({
+    action: "edit",
+    text: "متن",
+  });
+  for (const scope of ["me", "everyone"])
+    expect(v.is(messageActionSchema, { action: "delete", scope })).toBe(true);
+  for (const invalid of [
+    { action: "delete" },
+    { action: "delete", scope: "other" },
+    { action: "edit", text: "  " },
+    { action: "edit", text: "a".repeat(4001) },
+    { action: "edit", text: "hi", senderId: "other" },
+  ])
+    expect(v.is(messageActionSchema, invalid)).toBe(false);
 });

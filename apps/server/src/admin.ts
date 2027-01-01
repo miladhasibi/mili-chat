@@ -59,19 +59,26 @@ admin.post("/auth/change-password", async (c) => {
 
 admin.get("/users", async (c) => {
   const q = c.req.query("q")?.trim().toLowerCase() ?? "";
-  const offset = Number(c.req.query("offset") ?? 0);
-  if (!Number.isSafeInteger(offset) || offset < 0 || q.length > 254)
-    return c.json({ error: "invalid" }, 400);
+  const after = c.req.query("after");
+  if ((after && after.length > 128) || q.length > 254) return c.json({ error: "invalid" }, 400);
+  const bounds = after
+    ? sql`AND (u.created_at,u.id)<(SELECT created_at,id FROM users WHERE id=${after})`
+    : sql.empty();
   const filter = sql`strpos(lower(u.name),${q})>0 OR strpos(lower(u.email),${q})>0`;
   const [results, total] = await Promise.all([
     db.execute<ManagedUser & Record<string, unknown>>(sql`
       SELECT u.id, u.name, u.email, u.banned, to_json(u.created_at) AS "createdAt",
         (SELECT coalesce(sum(bytes),0)::float8 FROM attachments WHERE owner_id=u.id) AS bytes,
         (SELECT count(*)::int FROM sessions WHERE user_id=u.id AND expires_at>now()) AS sessions
-      FROM users u WHERE ${filter} ORDER BY u.created_at DESC,u.id LIMIT ${adminPageSize} OFFSET ${offset}`),
+      FROM users u WHERE (${filter}) ${bounds} ORDER BY u.created_at DESC,u.id DESC LIMIT ${adminPageSize + 1}`),
     db.execute<{ count: number }>(sql`SELECT count(*)::int AS count FROM users u WHERE ${filter}`),
   ]);
-  return c.json({ users: results.rows, count: total.rows[0]?.count ?? 0 });
+  const users = results.rows.slice(0, adminPageSize);
+  return c.json({
+    users,
+    count: total.rows[0]?.count ?? 0,
+    next: results.rows.length > adminPageSize ? users.at(-1)?.id : null,
+  });
 });
 
 admin.post("/users/:id", async (c) => {

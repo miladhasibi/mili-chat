@@ -29,7 +29,7 @@ export interface Profile {
 }
 export const pageSize = 40;
 export const uuidSchema = v.pipe(v.string(), v.uuid());
-const messageId = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2147483647));
+export const messageId = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(2147483647));
 export const readSchema = v.object({
   messageIds: v.pipe(v.array(messageId), v.minLength(1), v.maxLength(pageSize)),
 });
@@ -45,6 +45,13 @@ export const outgoingSchema = v.object({
   text: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(4000)),
 });
 export type Outgoing = v.InferOutput<typeof outgoingSchema>;
+export const messageActionSchema = v.variant("action", [
+  v.strictObject({ action: v.literal("edit"), text: outgoingSchema.entries.text }),
+  v.strictObject({ action: v.literal("delete"), scope: v.picklist(["me", "everyone"]) }),
+]);
+export type MessageAction = v.InferOutput<typeof messageActionSchema>;
+export type MessageChange = Pick<Message, "id" | "conversationId"> &
+  ({ action: "edit"; text: string; editedAt: string } | { action: "delete" });
 export interface Message extends Outgoing {
   id: number;
   seen: boolean | null;
@@ -52,18 +59,26 @@ export interface Message extends Outgoing {
   senderId: string;
   quote?: string;
   sentAt: string;
+  editedAt: string | null;
 }
 export interface Conversation {
   id: string;
   peer: Profile;
+  latest: number;
   lastText: string | null;
   lastAt: string | null;
   unreadCount: number;
   firstUnreadId: number | null;
 }
+export interface ConversationPage {
+  conversations: Conversation[];
+  totalUnread: number;
+  next: string | null;
+}
 export interface Events {
   "limits:changed": () => void;
   "message:created": (message: Message) => void;
+  "message:changed": (change: MessageChange) => void;
   "message:read": (receipt: Receipt) => void;
 }
 export interface Commands {
@@ -120,6 +135,7 @@ export interface IssuedInvitation extends Invitation {
 export interface UserList {
   users: ManagedUser[];
   count: number;
+  next: string | null;
 }
 export const adminPageSize = 25;
 export interface StorageOverview {

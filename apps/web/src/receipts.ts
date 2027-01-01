@@ -1,17 +1,17 @@
 import { pageSize, type Message } from "@mili/shared";
 import { useEffect, type RefObject } from "react";
 import { api } from "./api.ts";
-import { markSeen } from "./live.ts";
+import { markSeen } from "./history.ts";
 
 export function useReadReceipts(
   timeline: RefObject<HTMLDivElement | null>,
   conversationId: string,
-  rows: Message[],
   online: boolean,
+  { rows, mounted }: { rows: Message[]; mounted: number[] },
 ) {
   useEffect(() => {
     const root = timeline.current;
-    if (!root || !online || !rows.length) return;
+    if (!root || !online || !mounted.length || !rows.length) return;
     const bubbles = root.querySelectorAll<HTMLElement>("[data-unseen]");
     if (!bubbles.length) return;
     const visible = new Set<number>();
@@ -53,5 +53,5 @@ export function useReadReceipts(
       window.removeEventListener("focus", schedule);
       document.removeEventListener("visibilitychange", schedule);
     };
-  }, [conversationId, online, rows, timeline]);
+  }, [conversationId, online, rows, timeline, mounted]);
 }

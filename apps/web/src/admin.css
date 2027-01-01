@@ -216,8 +216,9 @@
   padding-block: 16px;
   border-top: 1px solid var(--line);
 }
-.admin-user:last-child {
-  padding-bottom: 0;
+.admin-users {
+  max-height: max(45dvh, calc(100dvh - 365px));
+  margin-top: -14px;
 }
 .admin-user.headings {
   border-top: 0;
