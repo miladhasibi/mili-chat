@@ -2,7 +2,7 @@
 
 پیام‌رسان خصوصی دونفره با رابط فارسی و نصب روی موبایل و دسکتاپ. هر مرحله پس از گذراندن آزمون‌های مرتبط و `vp check` و `vp test` و `vp run ready`، همراه با تیک‌های همین سند در یک کامیت ثبت می‌شود.
 
-**پیشرفت** 11/11
+**پیشرفت** 12/12
 
 ## 0 — زیرساخت مونوریپو ✅ Completed
 
@@ -100,6 +100,14 @@
 - [x] مستندات Nginx و aaPanel و اجرای تمیز Docker Compose
 
 `chore(release): finalize security, testing and production deployment`
+
+## 11 — ساده‌سازی راه‌اندازی و دعوت کاربران ✅ Completed
+
+- [x] ساخت امن `.env` با `pnpm run init-env` و حفظ فایل موجود
+- [x] صدور دعوت‌نامه با `pnpm run create-invite user@example.com` و بررسی ورودی
+- [x] به‌روزرسانی راهنمای اجرا و آزمایش دستورها در محیط مستقل
+
+`feat(cli): add pnpm scripts for environment setup and invitations`
 
 ## نسخه‌ها
 

@@ -6,17 +6,22 @@
 
 روی سرور Linux به Docker با BuildKit و افزونهٔ Compose نیاز دارید. در اولین ساخت، دریافت بسته‌ها و تصاویر به اینترنت نیاز دارد. مرورگر برای نمایش برنامه، فونت‌ها و ایموجی‌ها فقط به دامنهٔ خودتان متصل می‌شود.
 
-اگر هنوز فایل `.env` ندارید، در ریشهٔ مخزن این دستورها را در Bash اجرا کنید. فایل موجود را حفظ کنید، زیرا کلیدهای آن برای راه‌اندازی دوباره و بازیابی داده‌ها لازم است.
+با Node.js 24 و pnpm از ریشهٔ مخزن دستور زیر را اجرا کنید.
 
 ```bash
-if ! test -e .env; then
-  (umask 077; set -C
-   sed -e "s/^BETTER_AUTH_SECRET=$/BETTER_AUTH_SECRET=$(openssl rand -hex 32)/" \
-       -e "s/^POSTGRES_PASSWORD=$/POSTGRES_PASSWORD=$(openssl rand -hex 32)/" \
-       -e "s/^RUSTFS_SECRET_KEY=$/RUSTFS_SECRET_KEY=$(openssl rand -hex 20)/" \
-       .env.example > .env)
-fi
+pnpm run init-env
 ```
+
+این دستور از روی `.env.example` فایل `.env` را با دسترسی `600` می‌سازد و برای Better Auth، PostgreSQL و RustFS کلیدهای تصادفی جداگانه تولید می‌کند. اجرای دوباره فایل موجود را تغییر نمی‌دهد.
+
+<details>
+<summary>ساخت فایل با Docker روی سرور بدون Node.js و pnpm</summary>
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/workspace" -w /workspace node:24-alpine node scripts/init-env.ts
+```
+
+</details>
 
 در `.env` آدرس `APP_ORIGIN` را مطابق آدرس دقیق مرورگر و بدون اسلش انتهایی تعیین کنید. مقدار پیش‌فرض برای تست روی همان کامپیوتر `http://localhost:3000` است. برای دسترسی از گوشی و نصب روی دامنه از آدرسی مثل `https://chat.example.com` استفاده کنید.
 
@@ -30,11 +35,13 @@ curl -fsS http://127.0.0.1:3000/api/health
 
 ## ساخت اولین حساب و دعوت دیگران
 
-مالک سرور برای هر ایمیل یک لینک می‌سازد و خصوصی به صاحب ایمیل می‌رساند.
+پس از بالا آمدن سرویس‌ها، مالک سرور به‌جای `user@example.com` ایمیل گیرنده را وارد می‌کند و لینک خروجی را خصوصی برای او می‌فرستد.
 
 ```bash
-docker compose exec app node dist/cli.js invite user@example.com
+pnpm run create-invite user@example.com
 ```
+
+روی سرور بدون pnpm می‌توانید همان دستور را مستقیماً با `docker compose exec -T app node dist/cli.js invite user@example.com` اجرا کنید.
 
 - لینک ۲۴ ساعت معتبر است و با ثبت‌نام موفق یک‌بار مصرف می‌شود. دعوت مجدد برای همان ایمیل، لینک قبلی را باطل می‌کند.
 - برنامه ایمیل ارسال نمی‌کند. هر کس لینک و ایمیل مربوط به آن را داشته باشد می‌تواند حساب بسازد. از انتشار لینک در لاگ یا کانال عمومی خودداری کنید.

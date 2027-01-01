@@ -19,6 +19,7 @@ export default defineConfig({
     rules: { ...preset.rules, "vite-plus/prefer-vite-plus-imports": "error" },
     ignorePatterns: ["**/dist/**", "test-results/**"],
   },
-  run: { cache: true },
+  // Setup scripts must run every time and invitation links must never be replayed.
+  run: { cache: { scripts: false, tasks: true } },
   test: { include: ["**/*.test.ts"] },
 });

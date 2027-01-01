@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "init-env": "node scripts/init-env.ts",
+    "create-invite": "docker compose exec -T app node dist/cli.js invite",
     "ready": "vp check && vp run -r test && vp run -r build",
     "dev": "vp run -r --parallel dev",
     "prepare": "vp config"

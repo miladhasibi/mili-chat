@@ -8,25 +8,12 @@ const project = env.MILI_E2E ?? "";
 if (!/^mili_test_[\da-f]{12}$/u.test(project) || !origin.startsWith("http://localhost:"))
   throw new Error("Use node tests/e2e/run.ts");
 const password = "private-test-account";
-function invite(email: string) {
-  return execFileSync(
-    "docker",
-    [
-      "compose",
-      "-f",
-      "compose.yaml",
-      "-p",
-      project,
-      "exec",
-      "-T",
-      "app",
-      "node",
-      "dist/cli.js",
-      "invite",
-      email,
-    ],
-    { encoding: "utf8" },
-  ).trim();
+function invite(...emails: string[]) {
+  return execFileSync("pnpm", ["--silent", "run", "create-invite", ...emails], {
+    env: { ...env, COMPOSE_FILE: "compose.yaml", COMPOSE_PROJECT_NAME: project },
+    encoding: "utf8",
+    stdio: "pipe",
+  }).trim();
 }
 async function register(page: Page, name: string) {
   const email = `${name}@example.com`;
@@ -42,6 +29,13 @@ async function send(page: Page, text: string) {
   await page.getByRole("button", { name: "ارسال", exact: true }).click();
   await expect(page.locator(".bubble time").last()).toBeVisible();
 }
+
+test("the invitation command requires one valid email", () => {
+  const usage = /pnpm run create-invite user@example\.com/u;
+  expect(() => invite()).toThrow(usage);
+  expect(() => invite("invalid-email")).toThrow(usage);
+  expect(() => invite("one@example.com", "two@example.com")).toThrow(usage);
+});
 
 test("invites are scoped and single-use even for simultaneous requests", async ({ request }) => {
   const email = "invite@example.com";
