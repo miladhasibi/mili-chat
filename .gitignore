@@ -37,3 +37,4 @@ dist-ssr
 
 playwright-report/
 test-results/
+/apps/web/public/emoji/

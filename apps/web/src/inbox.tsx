@@ -1,3 +1,4 @@
+import { MessageText } from "./emoji.tsx";
 import { Results } from "./results.tsx";
 import type { Conversation, Profile, Message } from "@mili/shared";
 import { pageSize } from "@mili/shared";
@@ -192,7 +193,7 @@ function Thread({ room, me, live }: ThreadProps) {
                 {msg.quote}
               </button>
             )}
-            <div dir="auto">{msg.text}</div>
+            <MessageText text={msg.text} />
             <button
               type="button"
               className="respond"
@@ -211,7 +212,7 @@ function Thread({ room, me, live }: ThreadProps) {
         ))}
         {pending.map((item) => (
           <article className="mine bubble" key={item.payload.clientId}>
-            <div dir="auto">{item.payload.text}</div>
+            <MessageText text={item.payload.text} />
             {item.failed ? (
               <button
                 type="button"

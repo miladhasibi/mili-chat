@@ -1,5 +1,6 @@
+import { EmojiButton } from "./emoji.tsx";
 import type { Profile } from "@mili/shared";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { logout } from "./api.ts";
 import { Icon } from "./icons.tsx";
 import "./chat.css";
@@ -97,6 +98,7 @@ export function Search({
 }
 export function Composer({ send, disabled }: { send: (text: string) => void; disabled: boolean }) {
   const [text, setText] = useState("");
+  const area = useRef<HTMLTextAreaElement>(null);
   function submit() {
     if (!text.trim() || disabled) return;
     send(text.trim());
@@ -104,7 +106,21 @@ export function Composer({ send, disabled }: { send: (text: string) => void; dis
   }
   return (
     <div className="compose">
+      <EmojiButton
+        insert={(emoji) => {
+          const el = area.current;
+          if (!el) return;
+          const offset = el.selectionStart;
+          const next = text.slice(0, offset) + emoji + text.slice(el.selectionEnd);
+          if (next.length > 4000) return;
+          setText(next);
+          requestAnimationFrame(() =>
+            el.setSelectionRange(offset + emoji.length, offset + emoji.length),
+          );
+        }}
+      />
       <textarea
+        ref={area}
         rows={1}
         placeholder="پیام بنویسید…"
         aria-label="پیام"

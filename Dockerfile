@@ -8,7 +8,7 @@ COPY packages/database/package.json packages/database/
 COPY packages/shared/package.json packages/shared/
 RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
-RUN pnpm -r run build && pnpm --filter @mili/server deploy --legacy --prod /out
+RUN pnpm -r run build && pnpm --filter @mili/server deploy --legacy --prod --offline /out
 
 FROM node:24-alpine
 WORKDIR /app

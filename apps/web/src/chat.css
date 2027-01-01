@@ -17,7 +17,7 @@
   font-size: 13px;
   color: #8a501d;
 }
-aside,
+.shell > aside,
 .thread {
   grid-row: 2;
   display: flex;
@@ -25,7 +25,7 @@ aside,
   min-width: 0;
   min-height: 0;
 }
-aside {
+.shell > aside {
   border-left: 1px solid var(--line);
   background: white;
 }
@@ -244,7 +244,7 @@ time {
   .shell {
     grid-template-columns: minmax(0, 1fr);
   }
-  .active aside,
+  .active > aside,
   .shell:not(.active) .thread {
     display: none;
   }
@@ -338,4 +338,31 @@ time {
 }
 mark {
   background: #ffdf77;
+}
+.glyph {
+  display: inline;
+  width: 1.35em;
+  height: 1.35em;
+  vertical-align: -0.28em;
+}
+.compose {
+  position: relative;
+}
+.emoji-panel {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  right: 0;
+  width: min(355px, 100%);
+  height: min(395px, 52dvh);
+  z-index: 5;
+  box-shadow: 0 12px 40px #27204020;
+  background: white;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.emoji-panel aside {
+  display: flex;
+}
+.emoji-panel img {
+  display: inline-block;
 }

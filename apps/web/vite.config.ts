@@ -1,9 +1,10 @@
+import { copyEmoji } from "./scripts/emoji.ts";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite-plus";
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), { name: "local-emoji", buildStart: copyEmoji }],
   server: {
     proxy: {
       "/api": "http://localhost:3000",
