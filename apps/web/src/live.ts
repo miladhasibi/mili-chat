@@ -50,6 +50,15 @@ export function useLive() {
   const [outbox, setOutbox] = useState<Pending[]>([]);
   useEffect(() => {
     const disconnect = () => setOnline(false);
+    function offline() {
+      socket.disconnect();
+      disconnect();
+    }
+    function reconnect() {
+      socket.connect();
+    }
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", reconnect);
     function connected() {
       setOnline(true);
       void client.invalidateQueries({ queryKey: ["conversations"] });
@@ -74,6 +83,8 @@ export function useLive() {
       });
     socket.connect();
     return () => {
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", reconnect);
       socket.removeAllListeners();
       socket.disconnect();
       useSelection.getState().open(null);

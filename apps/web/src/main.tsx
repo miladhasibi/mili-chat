@@ -1,3 +1,4 @@
+import { Update } from "./update.tsx";
 import { Inbox } from "./inbox.tsx";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider, useQuery, useMutation } from "@tanstack/react-query";
@@ -111,8 +112,10 @@ export function Home() {
     queryKey: ["session"],
     queryFn: () => api<Profile | null>("auth/get-session"),
   });
+  if (!session.data && (session.fetchStatus === "paused" || !navigator.onLine))
+    return <main className="welcome">آفلاین هستید. پس از اتصال، پیام‌ها به‌روز می‌شوند.</main>;
   if (session.isPending) return <main className="welcome">در حال اتصال…</main>;
-  if (session.isError)
+  if (session.isError && !session.data)
     return (
       <main className="welcome">
         <button type="button" onClick={() => void session.refetch()}>
@@ -143,5 +146,6 @@ if (root)
   createRoot(root).render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
+      <Update />
     </QueryClientProvider>,
   );
