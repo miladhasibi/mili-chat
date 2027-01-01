@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useState, useMemo } from "react";
 import { io, type Socket } from "socket.io-client";
 import { refreshConversation } from "./conversations.ts";
 import { client } from "./api.ts";
+import { notify } from "./notification.ts";
 
 interface Pending {
   payload: Outgoing;
@@ -23,10 +24,11 @@ export function useLive(me: string, current?: string) {
     const timer = setTimeout(() => setIncoming(undefined), 5500);
     return () => clearTimeout(timer);
   }, [incoming]);
-  const receive = useEffectEvent((msg: Message) => {
+  const receive = useEffectEvent(async (msg: Message) => {
     receiveMessage(msg);
     if (msg.senderId !== me && msg.conversationId !== current) setIncoming(msg);
     void refreshConversation(msg.conversationId);
+    return msg.senderId !== me && notify(me, msg.conversationId, current);
   });
   useEffect(() => {
     const disconnect = () => setOnline(false);
@@ -51,7 +53,12 @@ export function useLive(me: string, current?: string) {
     }
     socket
       .on("connect", connected)
-      .on("message:created", (msg) => receive(msg))
+      .on("message:created", (msg, handled) => {
+        void receive(msg).then(
+          (ok) => handled?.(ok),
+          () => handled?.(false),
+        );
+      })
       .on("message:changed", changeMessage)
       .on("message:read", (receipt) => {
         markSeen(receipt);

@@ -37,7 +37,7 @@ function createAuth(connection: typeof db | Transaction, management = false) {
 const auth = createAuth(db);
 export const adminAuth = createAuth(db, true);
 export interface Env {
-  Variables: { user: Profile };
+  Variables: { user: Profile; sessionId: string };
 }
 export async function getSession(headers: Headers) {
   const session = await auth.api.getSession({ headers });

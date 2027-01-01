@@ -5,6 +5,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { logout } from "./api.ts";
 import { Icon } from "./icons.tsx";
 import { Brand } from "./brand.tsx";
+import { NotificationSettings } from "./notifications.tsx";
 import "./chat.css";
 
 export function Avatar({ name }: { name: string }) {
@@ -51,7 +52,10 @@ export function Layout({
         {sidebar}
         <footer>
           <Avatar name={me.name} />
-          <b dir="ltr">@{me.name}</b>
+          <b dir="ltr" className="truncate">
+            @{me.name}
+          </b>
+          <NotificationSettings key={me.id} user={me.id} />
           <button
             type="button"
             className="icon"

@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
-export {};
+import { isConversation, messageOptions, title } from "./notification.ts";
+
 declare const self: ServiceWorkerGlobalScope & {
   __WB_MANIFEST: { url: string; revision: string | null }[];
 };
@@ -28,6 +29,28 @@ self.addEventListener("activate", (event) => {
 });
 self.addEventListener("message", (event) => {
   if (event.data === "update") event.waitUntil(self.skipWaiting());
+});
+self.addEventListener("push", (event) => {
+  const id = event.data?.text();
+  if (isConversation(id))
+    event.waitUntil(self.registration.showNotification(title, messageOptions(id)));
+});
+
+async function openChat(id: string) {
+  const path = `/chat/${id}`;
+  const tabs = await self.clients.matchAll({ type: "window" });
+  const chat = tabs.find((tab) => new URL(tab.url).pathname === path);
+  const inbox = tabs.find((tab) => new URL(tab.url).pathname === "/");
+  const tab = chat ?? inbox;
+  if (tab) {
+    await tab.focus();
+    tab.postMessage({ type: "open-chat", id });
+  } else await self.clients.openWindow(path);
+}
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const id: unknown = event.notification.data;
+  if (isConversation(id)) event.waitUntil(openChat(id));
 });
 self.addEventListener("fetch", (event) => {
   const { request } = event;

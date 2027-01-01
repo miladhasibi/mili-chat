@@ -1,4 +1,5 @@
 import { onlineManager, QueryClient } from "@tanstack/react-query";
+import { clearNotifications } from "./notification.ts";
 
 onlineManager.setOnline(navigator.onLine);
 export const client = new QueryClient({
@@ -35,6 +36,7 @@ export async function api<T>(path: string, data?: unknown, signal?: AbortSignal)
 }
 export async function logout() {
   await api("auth/sign-out", {});
+  await clearNotifications();
   client.clear();
   window.location.replace("/");
 }

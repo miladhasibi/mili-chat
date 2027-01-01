@@ -18,16 +18,19 @@ import {
 import { sql, type SQL } from "drizzle-orm";
 import { Hono } from "hono";
 import * as v from "valibot";
-import { changes, identity, type Env } from "./auth.ts";
+import { changes, getSession, type Env } from "./auth.ts";
+import { push } from "./push.ts";
 import { db } from "./services.ts";
 
 export const chat = new Hono<Env>();
 chat.use("*", async (c, next) => {
-  const user = await identity(c.req.raw.headers);
-  if (!user) return c.json({ error: "unauthorized" }, 401);
-  c.set("user", user);
+  const active = await getSession(c.req.raw.headers);
+  if (!active) return c.json({ error: "unauthorized" }, 401);
+  c.set("user", { id: active.user.id, name: active.user.name });
+  c.set("sessionId", active.session.id);
   return next();
 });
+chat.route("/push", push);
 
 chat.get("/users", async (c) => {
   const q = c.req.query("q")?.trim().toLowerCase();

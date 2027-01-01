@@ -242,6 +242,119 @@ test("unread messages, live receipts and persistent chat routes", async ({ brows
   await reader.close();
 });
 
+async function notices(page: Page) {
+  return page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.ready;
+    return (await registration.getNotifications()).map(({ body, data }) => ({ body, data }));
+  });
+}
+
+test("notification permission, incoming messages, active chat and mute", async ({
+  browser,
+  page,
+}) => {
+  const reader = await browser.newPage({
+    viewport: { width: 320, height: 680 },
+    permissions: ["notifications"],
+    extraHTTPHeaders: { "x-real-ip": "192.0.2.61" },
+  });
+  await page.setExtraHTTPHeaders({ "x-real-ip": "192.0.2.62" });
+  await reader.addInitScript(() => {
+    // Keep real service-worker notifications, simulating only the prompt and external provider.
+    Object.defineProperty(Notification, "permission", { configurable: true, value: "default" });
+    Notification.requestPermission = () => {
+      Object.defineProperty(Notification, "permission", { value: "granted" });
+      return Promise.resolve("granted");
+    };
+    PushManager.prototype.subscribe = () => Promise.reject(new Error("offline provider"));
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(Notification, "permission", { configurable: true, value: "default" });
+    Notification.requestPermission = () => {
+      Object.defineProperty(Notification, "permission", { value: "denied" });
+      return Promise.resolve("denied");
+    };
+  });
+  await Promise.all([register(reader, "notified"), register(page, "notifier")]);
+  const prompt = "فعال‌سازی اعلان پیام‌های جدید";
+  await page.getByText(prompt).click();
+  await expect(page.getByText(/در تنظیمات مرورگر/u)).toBeVisible();
+  await reader.getByText(prompt).click();
+  await expect(reader.getByText(/فقط تا وقتی/u)).toBeVisible();
+  expect(await reader.evaluate(() => document.body.scrollWidth)).toBe(320);
+  await page.getByPlaceholder("جست‌وجوی کاربر و پیام").fill("notified");
+  await page.getByText("@notified", { exact: true }).click();
+  await send(page, "متن خصوصی");
+  const id = page.url().split("/").at(-1);
+  await expect.poll(() => notices(reader)).toEqual([{ body: "پیام جدید دارید", data: id }]);
+  await reader.locator("button.contact").click();
+  await reader.bringToFront();
+  await expect.poll(() => notices(reader)).toEqual([]);
+  await send(reader, "پاسخ خودم");
+  await expect(page.getByText("پاسخ خودم", { exact: true }).first()).toBeVisible();
+  expect(await notices(reader)).toEqual([]);
+  await send(page, "در حال خواندن");
+  await expect(page.getByTitle("دیده شده")).toHaveCount(2);
+  expect(await notices(reader)).toEqual([]);
+  await reader.getByRole("button", { name: "بازگشت" }).click();
+  await reader.getByRole("button", { name: "خاموش کردن اعلان‌ها" }).click();
+  await expect(reader.getByRole("button", { name: "روشن کردن اعلان‌ها" })).toBeVisible();
+  await send(page, "بی‌صدا");
+  await expect(reader.locator(".new-message")).toBeVisible();
+  expect(await notices(reader)).toEqual([]);
+  await reader.close();
+});
+
+test("push registration is authenticated, restricted to push services and scoped to the session", async ({
+  page,
+  request,
+}) => {
+  const key = "/api/push/key";
+  expect((await request.get(key)).status()).toBe(401);
+  await page.setExtraHTTPHeaders({ "x-real-ip": "192.0.2.63" });
+  await register(page, "subscriber");
+  const keys = (await (await page.request.get(key)).json()) as { publicKey: string };
+  expect(keys).toEqual({ publicKey: expect.stringMatching(/^B[\w-]{86}$/u) });
+  const registerEndpoint = (endpoint: string) =>
+    page.request.post("/api/push/subscribe", {
+      headers: { origin },
+      data: { endpoint, keys: { p256dh: keys.publicKey, auth: "a".repeat(22) } },
+    });
+  expect((await registerEndpoint("https://127.0.0.1/private")).status()).toBe(400);
+  expect((await registerEndpoint("https://fcm.googleapis.com.example.org/test")).status()).toBe(
+    400,
+  );
+  const endpoint = "https://fcm.googleapis.com/fcm/send/test-only";
+  await expect(await registerEndpoint(endpoint)).toBeOK();
+  await expect(await registerEndpoint(endpoint)).toBeOK();
+  const subscriptions = () =>
+    execFileSync(
+      "docker",
+      [
+        "compose",
+        "-f",
+        "compose.yaml",
+        "-p",
+        project,
+        "exec",
+        "-T",
+        "postgres",
+        "psql",
+        "-U",
+        "mili",
+        "-d",
+        "mili",
+        "-Atc",
+        `SELECT count(*) FROM push_subscriptions WHERE endpoint='${endpoint}'`,
+      ],
+      { encoding: "utf8" },
+    ).trim();
+  expect(subscriptions()).toBe("1");
+  await page.getByRole("button", { name: "خروج" }).click();
+  await expect(page.getByText("خوش برگشتید")).toBeVisible();
+  expect(subscriptions()).toBe("0");
+});
+
 test("private chat, reply, media, offline recovery and search", async ({ browser, page }) => {
   const bob = await browser.newPage({ viewport: { width: 320, height: 680 } });
   const outsider = await browser.newPage();

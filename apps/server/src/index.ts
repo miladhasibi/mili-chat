@@ -5,6 +5,7 @@ import { scheduleCleanup } from "./media.ts";
 import { admin } from "./admin.ts";
 import { chat } from "./chat.ts";
 import { realtime } from "./realtime.ts";
+import { initializePush } from "./push.ts";
 import { Server } from "node:http";
 import { access } from "./auth.ts";
 import { serve } from "@hono/node-server";
@@ -14,6 +15,7 @@ import { secureHeaders } from "hono/secure-headers";
 import { healthy, initialize } from "./services.ts";
 
 await initialize();
+await initializePush();
 scheduleCleanup();
 const app = new Hono();
 app.use(
@@ -39,6 +41,7 @@ app.use("/api/conversations", smallBody);
 app.use("/api/conversations/:id/read", smallBody);
 app.use("/api/conversations/:id/messages/:messageId", smallBody);
 app.use("/api/invitations/*", smallBody);
+app.use("/api/push/*", smallBody);
 
 app.use("/api/*", async (c, next) => {
   c.header("Cache-Control", "private, no-store");

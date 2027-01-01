@@ -62,9 +62,34 @@
   }
 }
 .shell footer {
+  flex-wrap: wrap;
   margin-top: auto;
   border-top: 1px solid var(--line);
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+.shell footer b {
+  flex: 1;
+}
+.notification-prompt {
+  order: -1;
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 12px 2px;
+  border-radius: 14px;
+  font-size: 13px;
+  background: var(--tint);
+  color: var(--accent-text);
+}
+.notification-prompt > button:first-child {
+  text-align: start;
+  flex: 1;
+  min-height: 42px;
+  font-weight: 600;
+}
+.notification-toggle[aria-pressed="true"] {
+  color: var(--accent-text);
 }
 .avatar,
 .icon {
@@ -88,7 +113,6 @@
   background: var(--tint);
   color: var(--accent-text);
 }
-.shell footer button,
 .thread header button:last-child {
   margin-inline-start: auto;
 }

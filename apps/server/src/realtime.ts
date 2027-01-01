@@ -3,6 +3,7 @@ import {
   type Events,
   type Commands,
   type Receipt,
+  type Message,
   type MessageChange,
   outgoingSchema,
 } from "@mili/shared";
@@ -10,6 +11,7 @@ import { Server } from "socket.io";
 import * as v from "valibot";
 import { getSession, identity, changes } from "./auth.ts";
 import { save } from "./chat.ts";
+import { pushUnread } from "./push.ts";
 import { config } from "./config.ts";
 
 export function realtime(server: HttpServer) {
@@ -21,6 +23,17 @@ export function realtime(server: HttpServer) {
       allowRequest: (req, done) => done(null, req.headers.origin === config.APP_ORIGIN),
     },
   );
+  function deliver(recipient: string, item: Message) {
+    const handled = new Set<string>();
+    for (const id of io.sockets.adapter.rooms.get(recipient) ?? []) {
+      const tab = io.sockets.sockets.get(id);
+      tab?.timeout(1500).emit("message:created", item, (error, notified) => {
+        if (!error && notified) handled.add(tab.data.sessionId);
+      });
+    }
+    if (recipient !== item.senderId)
+      void pushUnread(recipient, item, handled).catch(() => console.warn("Push delivery failed"));
+  }
   io.use((socket, next) => {
     void getSession(new Headers({ cookie: socket.handshake.headers.cookie ?? "" }))
       .then((active) => {
@@ -71,8 +84,10 @@ export function realtime(server: HttpServer) {
         }
         const result = await save(user, input.output);
         if (!result) return ack(null);
-        for (const { user: recipient, item } of result.deliveries)
-          if (item) io.to(recipient).emit("message:created", item);
+        for (const { user: recipient, item } of result.deliveries) {
+          if (!item) continue;
+          deliver(recipient, item);
+        }
         return ack(result.message);
       } catch (error) {
         console.error("Delivery failed", error instanceof Error ? error.name : "unknown");

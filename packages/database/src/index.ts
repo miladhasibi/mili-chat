@@ -87,6 +87,15 @@ CREATE TABLE hidden_messages (
 );
 CREATE INDEX users_by_registration ON users(created_at DESC,id DESC);
 `,
+  `CREATE TABLE push_keys (
+ singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
+ public_key text NOT NULL, private_key text NOT NULL
+);
+CREATE TABLE push_subscriptions (
+ session_id text PRIMARY KEY REFERENCES sessions ON DELETE CASCADE,
+ endpoint text UNIQUE NOT NULL, p256dh text NOT NULL, auth text NOT NULL
+);
+`,
 ];
 
 export async function migrate(db: Database) {

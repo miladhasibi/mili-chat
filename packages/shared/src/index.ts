@@ -77,7 +77,7 @@ export interface ConversationPage {
 }
 export interface Events {
   "limits:changed": () => void;
-  "message:created": (message: Message) => void;
+  "message:created": (message: Message, handled: (notified: boolean) => void) => void;
   "message:changed": (change: MessageChange) => void;
   "message:read": (receipt: Receipt) => void;
 }

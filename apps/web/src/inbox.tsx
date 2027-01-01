@@ -16,6 +16,7 @@ import { useHistory } from "./history.ts";
 import { PageStatus, VirtualList } from "./virtual-list.tsx";
 import { MessageActions } from "./message-actions.tsx";
 import { useReadReceipts } from "./receipts.ts";
+import { clearNotifications, isConversation } from "./notification.ts";
 
 const clock = new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit" });
 const digits = new Intl.NumberFormat("fa-IR");
@@ -44,6 +45,14 @@ export function Inbox({ me, current }: { me: Profile; current?: string }) {
     },
     [current, navigate],
   );
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    function onClick(event: MessageEvent<{ type?: string; id?: unknown }>) {
+      if (event.data?.type === "open-chat" && isConversation(event.data.id)) open(event.data.id);
+    }
+    navigator.serviceWorker.addEventListener("message", onClick);
+    return () => navigator.serviceWorker.removeEventListener("message", onClick);
+  }, [open]);
   useEffect(() => {
     if (!current) return;
     function exitChat(event: KeyboardEvent) {
@@ -494,6 +503,9 @@ function Status({ state }: { state: keyof typeof statuses }) {
 
 function ThreadHeader({ room, open, otherUnread }: { room: Conversation } & Navigation) {
   const { id, peer } = room;
+  useEffect(() => {
+    if (room.unreadCount === 0) void clearNotifications(id);
+  }, [id, room.unreadCount]);
   const [find, setFind] = useState(false);
   const [term, setTerm] = useState("");
   return (
