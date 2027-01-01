@@ -1,3 +1,4 @@
+import { Chat } from "./chat.tsx";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider, useQuery, useMutation } from "@tanstack/react-query";
 import {
@@ -9,7 +10,7 @@ import {
 } from "@tanstack/react-router";
 import { type Profile, inviteSchema, credentialsSchema } from "@mili/shared";
 import * as v from "valibot";
-import { client, api, logout } from "./api.ts";
+import { client, api } from "./api.ts";
 import "./base.css";
 
 export function Login({ token }: { token?: string }) {
@@ -120,11 +121,7 @@ export function Home() {
       </main>
     );
   if (!session.data) return <Login />;
-  return (
-    <button type="button" onClick={() => void logout()}>
-      خروج
-    </button>
-  );
+  return <Chat me={session.data} />;
 }
 const rootRoute = createRootRoute({ component: Outlet });
 const inviteRoute = createRoute({

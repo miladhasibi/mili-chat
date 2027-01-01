@@ -1,0 +1,31 @@
+const paths = {
+  send: "M21 3 3 10l7 3 3 8 8-18ZM10 13l11-10",
+  exit: "M10 4H4v16h6M9 12h12m-5-5 5 5-5 5",
+  search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6",
+  back: "m9 5 7 7-7 7",
+  close: "m6 6 12 12M6 18 18 6",
+  reply: "M9 5 3 11l6 6v-4q8-1 12 6Q21 8 9 9Z",
+  chat: "M21 11a9 9 0 0 1-9 9H3l1.5-4A9 9 0 1 1 21 11ZM8 10h8m-8 4h4",
+  smile: "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM8 14q4 5 8 0M9 9v1m6-1v1",
+  paperclip: "m21 11-9 9A6 6 0 1 1 3.5 11.5l9-9a4 4 0 1 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8L15 6",
+  mic: "M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0ZM5 11a7 7 0 1 0 14 0m-7 7v4",
+  stop: "M6 6h12v12H6z",
+  check: "m4 12 5 5L20 6",
+};
+export function Icon({ name }: { name: keyof typeof paths }) {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.85"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}
