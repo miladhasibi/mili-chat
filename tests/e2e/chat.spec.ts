@@ -86,11 +86,40 @@ test("expired invitations cannot be redeemed", async ({ request }) => {
   expect(result.status()).toBe(400);
 });
 
+test("theme follows the system until overridden and persists across pages", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/");
+  const system = page.getByRole("radio", { name: "هماهنگ با سیستم" });
+  const dark = page.getByRole("radio", { name: "حالت تاریک" });
+  const form = page.locator(".login");
+  const background = () => form.evaluate((el) => getComputedStyle(el).backgroundColor);
+  await expect(system).toBeChecked();
+  const lightColor = await background();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(form).not.toHaveCSS("background-color", lightColor);
+  const darkColor = await background();
+  await page.getByRole("radio", { name: "حالت روشن" }).check();
+  await expect(form).toHaveCSS("background-color", lightColor);
+  await page.emulateMedia({ colorScheme: "light" });
+  await dark.check();
+  await expect(form).toHaveCSS("background-color", darkColor);
+  await page.goto("/invite/example");
+  await expect(dark).toBeChecked();
+  await expect(form).toHaveCSS("background-color", darkColor);
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(320);
+  await system.check();
+  await page.reload();
+  await expect(system).toBeChecked();
+  await expect(form).toHaveCSS("background-color", lightColor);
+});
+
 test("private chat, reply, media, offline recovery and search", async ({ browser, page }) => {
   const bob = await browser.newPage({ viewport: { width: 320, height: 680 } });
   const outsider = await browser.newPage();
   const external = await restrictNetwork(page);
   await Promise.all([register(page, "alice"), register(bob, "bob"), register(outsider, "eve")]);
+  await page.getByRole("radio", { name: "حالت تاریک" }).check();
   await page.getByPlaceholder("جست‌وجوی کاربر و پیام").fill("bob");
   await page.getByText("@bob", { exact: true }).click();
   await send(page, "یک کتاب");
@@ -100,6 +129,10 @@ test("private chat, reply, media, offline recovery and search", async ({ browser
   await send(bob, "چه کتابی؟");
   await expect(page.locator(".quote")).toHaveText("یک کتاب");
   await page.getByRole("button", { name: "ایموجی" }).click();
+  await expect(page.locator(".emoji-panel aside")).toHaveCSS(
+    "background-color",
+    await page.locator(".compose").evaluate((el) => getComputedStyle(el).backgroundColor),
+  );
   await page.locator('.emoji-panel img[src$="/1f600.svg"]').first().click();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "ارسال", exact: true }).click();
@@ -150,6 +183,7 @@ test("private chat, reply, media, offline recovery and search", async ({ browser
 
 test("offline reload only uses public assets", async ({ page, context }) => {
   await page.goto("/");
+  await page.getByRole("radio", { name: "حالت تاریک" }).check();
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
   const urls = await page.evaluate(async () => {
     const lists = await Promise.all(
@@ -162,6 +196,7 @@ test("offline reload only uses public assets", async ({ page, context }) => {
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByText(/آفلاین/u)).toBeVisible();
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
   await context.setOffline(false);
   await expect(page.locator("[name=email]")).toBeVisible();
 });

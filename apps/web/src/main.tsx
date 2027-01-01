@@ -1,5 +1,6 @@
 import { Update } from "./update.tsx";
 import { Inbox } from "./inbox.tsx";
+import { Brand } from "./brand.tsx";
 import { createRoot } from "react-dom/client";
 import { QueryClientProvider, useQuery, useMutation } from "@tanstack/react-query";
 import {
@@ -41,12 +42,7 @@ export function Login({ token }: { token?: string }) {
           login.mutate(new FormData(event.currentTarget));
         }}
       >
-        <div className="brand">
-          <span className="mark" aria-hidden="true">
-            م
-          </span>
-          میلی چت
-        </div>
+        <Brand />
         <h1>{token ? "دعوت شده‌اید!" : "خوش برگشتید"}</h1>
         <p>
           {token

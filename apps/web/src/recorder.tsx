@@ -111,7 +111,7 @@ export function Recorder({ limit, ready, disabled }: Props) {
           <button type="button" className="icon" aria-label="لغو ضبط" onClick={cancel}>
             <Icon name="close" />
           </button>
-          <output className="text-rose-600" dir="ltr">
+          <output dir="ltr">
             ● {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
           </output>
           <button type="button" className="primary" onClick={() => active.current?.stop()}>

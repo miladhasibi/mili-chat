@@ -4,15 +4,13 @@ import type { Profile } from "@mili/shared";
 import { useRef, useState, type ReactNode } from "react";
 import { logout } from "./api.ts";
 import { Icon } from "./icons.tsx";
+import { Brand } from "./brand.tsx";
 import "./chat.css";
 
 export function Avatar({ name }: { name: string }) {
   const hue = (name.charCodeAt(0) * 41 + name.length * 13) % 360;
   return (
-    <span
-      className="avatar"
-      style={{ backgroundColor: `hsl(${hue} 80% 93%)`, color: `hsl(${hue} 54% 37%)` }}
-    >
+    <span className="avatar" style={{ "--hue": hue } as React.CSSProperties}>
       {name.slice(0, 1).toUpperCase()}
     </span>
   );
@@ -46,9 +44,7 @@ export function Layout({
       )}
       <aside>
         <header>
-          <div className="brand">
-            <span className="mark">م</span>میلی چت
-          </div>
+          <Brand />
         </header>
         {sidebar}
         <footer>

@@ -1,6 +1,7 @@
 import emojiRegex from "emoji-regex";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Icon } from "./icons.tsx";
+import { useTheme } from "./theme.ts";
 
 const Picker = lazy(async () => {
   const {
@@ -8,34 +9,36 @@ const Picker = lazy(async () => {
     EmojiStyle,
     SuggestionMode,
     Categories,
+    Theme,
   } = await import("emoji-picker-react");
-  return {
-    default: ({ insert }: { insert: (emoji: string) => void }) => (
-      <EmojiPicker
-        width="100%"
-        height="100%"
-        emojiStyle={EmojiStyle.TWITTER}
-        emojiVersion="15.0"
-        categories={[
-          { category: Categories.SUGGESTED, name: "اخیراً استفاده‌شده" },
-          { category: Categories.SMILEYS_PEOPLE, name: "شکلک‌ها و افراد" },
-          { category: Categories.ANIMALS_NATURE, name: "حیوانات و طبیعت" },
-          { category: Categories.FOOD_DRINK, name: "غذا و نوشیدنی" },
-          { category: Categories.TRAVEL_PLACES, name: "سفر و مکان‌ها" },
-          { category: Categories.ACTIVITIES, name: "فعالیت‌ها" },
-          { category: Categories.OBJECTS, name: "اشیا" },
-          { category: Categories.SYMBOLS, name: "نشانه‌ها" },
-          { category: Categories.FLAGS, name: "پرچم‌ها" },
-        ]}
-        getEmojiUrl={source}
-        lazyLoadEmojis
-        suggestedEmojisMode={SuggestionMode.RECENT}
-        previewConfig={{ showPreview: false }}
-        searchPlaceHolder="جست‌وجوی ایموجی"
-        onEmojiClick={(item) => insert(item.emoji)}
-      />
-    ),
-  };
+  const themes = { system: Theme.AUTO, light: Theme.LIGHT, dark: Theme.DARK };
+  const ThemedPicker = ({ insert }: { insert: (emoji: string) => void }) => (
+    <EmojiPicker
+      theme={themes[useTheme()]}
+      width="100%"
+      height="100%"
+      emojiStyle={EmojiStyle.TWITTER}
+      emojiVersion="15.0"
+      categories={[
+        { category: Categories.SUGGESTED, name: "اخیراً استفاده‌شده" },
+        { category: Categories.SMILEYS_PEOPLE, name: "شکلک‌ها و افراد" },
+        { category: Categories.ANIMALS_NATURE, name: "حیوانات و طبیعت" },
+        { category: Categories.FOOD_DRINK, name: "غذا و نوشیدنی" },
+        { category: Categories.TRAVEL_PLACES, name: "سفر و مکان‌ها" },
+        { category: Categories.ACTIVITIES, name: "فعالیت‌ها" },
+        { category: Categories.OBJECTS, name: "اشیا" },
+        { category: Categories.SYMBOLS, name: "نشانه‌ها" },
+        { category: Categories.FLAGS, name: "پرچم‌ها" },
+      ]}
+      getEmojiUrl={source}
+      lazyLoadEmojis
+      suggestedEmojisMode={SuggestionMode.RECENT}
+      previewConfig={{ showPreview: false }}
+      searchPlaceHolder="جست‌وجوی ایموجی"
+      onEmojiClick={(item) => insert(item.emoji)}
+    />
+  );
+  return { default: ThemedPicker };
 });
 function source(code: string) {
   const key = code

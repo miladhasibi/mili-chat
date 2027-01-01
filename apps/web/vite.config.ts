@@ -14,6 +14,7 @@ export default defineConfig({
       injectManifest: {
         globPatterns: [
           "index.html",
+          "theme.js",
           "assets/**/*.{js,css,woff2,woff}",
           "*.png",
           "icon.svg",
